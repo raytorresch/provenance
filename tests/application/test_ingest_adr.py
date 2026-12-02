@@ -5,7 +5,7 @@ import hashlib
 import pytest
 
 from app.application.ingest_adr import IngestAdrUseCase, IngestOutcome
-from app.domain.chunking import build_chunking_strategy, chunk_markdown
+from app.domain.chunking import ChunkingConfig, build_chunking_strategy, chunk_markdown
 from app.domain.entities import (
     DocumentInput,
     FetchDocumentPayload,
@@ -126,7 +126,9 @@ def test_execute_skips_header_injection_when_disabled() -> None:
     embedder = _FakeEmbedder()
     doc = _make_doc("# Title\nSome content.")
 
-    IngestAdrUseCase(repo, embedder, contextual_header=False).execute(doc)
+    IngestAdrUseCase(
+        repo, embedder, chunking=ChunkingConfig(contextual_header=False)
+    ).execute(doc)
 
     assert embedder.received_texts == ["Some content."]
 
@@ -187,7 +189,7 @@ def test_execute_with_different_max_chars_produces_a_different_strategy_label() 
     embedder = _FakeEmbedder()
     doc = _make_doc("# Title\nSome content.")
 
-    IngestAdrUseCase(repo, embedder, max_chars=500).execute(doc)
+    IngestAdrUseCase(repo, embedder, chunking=ChunkingConfig(max_chars=500)).execute(doc)
 
     assert repo.save_calls[0].chunking_strategy == build_chunking_strategy(
         500, contextual_header=True

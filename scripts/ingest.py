@@ -4,18 +4,9 @@ import argparse
 import re
 from pathlib import Path
 
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-
-from app.adapters.outbound.embeddings.openai_compatible import OpenAICompatibleEmbedder
 from app.adapters.outbound.extractors.markdown import MarkdownFileExtractor
-from app.adapters.outbound.persistence.repositories.store_repository import (
-    StoreRepository,
-)
-from app.application.ingest_adr import IngestAdrUseCase
-from app.core.config import get_settings
-from app.core.database import get_sqlalchemy_url
-from app.domain.chunking import DEFAULT_MAX_CHARS
+from app.bootstrap import ingest_use_case
+from app.domain.chunking import DEFAULT_MAX_CHARS, ChunkingConfig
 from app.domain.entities import DocumentInput
 
 _ADR_FILENAME_RE = re.compile(r"^(\d+)-(.+)$")
@@ -69,21 +60,13 @@ def main() -> None:
     if not adr_paths:
         raise SystemExit(f"No .md files found in {args.adr_dir}")
 
-    settings = get_settings()
     extractor = MarkdownFileExtractor()
-    embedder = OpenAICompatibleEmbedder.from_settings(settings)
+    chunking = ChunkingConfig(
+        max_chars=args.max_chars, contextual_header=args.contextual_header
+    )
 
     failures = 0
-    engine = create_engine(get_sqlalchemy_url())
-    with Session(engine) as session:
-        repository = StoreRepository(session)
-        use_case = IngestAdrUseCase(
-            repository=repository,
-            embedder=embedder,
-            max_chars=args.max_chars,
-            contextual_header=args.contextual_header,
-        )
-
+    with ingest_use_case(chunking) as use_case:
         for path in adr_paths:
             raw_markdown = extractor.extract_markdown(path)
             doc = DocumentInput(
@@ -99,8 +82,6 @@ def main() -> None:
                 failures += 1
                 continue
             print(f"{doc.adr_code}: {outcome.value}")
-
-    engine.dispose()
 
     if failures:
         raise SystemExit(f"{failures} of {len(adr_paths)} ADR(s) failed to ingest.")

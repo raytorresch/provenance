@@ -1,4 +1,5 @@
 import re
+from dataclasses import dataclass
 
 from app.domain.entities import ChunkData
 
@@ -17,6 +18,25 @@ def build_chunking_strategy(
     produced under a different configuration."""
     header_flag = 1 if contextual_header else 0
     return f"{CHUNKING_ALGORITHM}:max={max_chars}:hdr={header_flag}"
+
+
+@dataclass(frozen=True)
+class ChunkingConfig:
+    """The one place that holds every parameter that affects both how a
+    document gets chunked (max_chars) and which stored chunks a query can
+    match (strategy_label, via contextual_header). IngestAdrUseCase and
+    RetrieveChunksUseCase each take one of these instead of their own
+    max_chars/contextual_header pair, so a caller can't drift the two apart
+    by passing matching values to one and forgetting the other."""
+
+    max_chars: int = DEFAULT_MAX_CHARS
+    contextual_header: bool = True
+
+    @property
+    def strategy_label(self) -> str:
+        return build_chunking_strategy(
+            self.max_chars, contextual_header=self.contextual_header
+        )
 
 
 def _split_long_section(text: str, max_chars: int) -> list[str]:

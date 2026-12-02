@@ -1,7 +1,9 @@
 from __future__ import annotations
 
-from app.application.retrieve import RetrieveChunksUseCase
-from app.domain.chunking import build_chunking_strategy
+import pytest
+
+from app.application.retrieve import NoChunksForConfigurationError, RetrieveChunksUseCase
+from app.domain.chunking import ChunkingConfig, build_chunking_strategy
 from app.domain.entities import RetrievedChunk
 
 
@@ -21,9 +23,26 @@ class _FakeEmbedder:
         return [float(len(text))]
 
 
+def _chunk(adr_code: str) -> RetrievedChunk:
+    return RetrievedChunk(
+        adr_code=adr_code,
+        title="A decision",
+        heading_path="Decision",
+        content="Some content.",
+        similarity=0.9,
+    )
+
+
+# A single placeholder hit: these tests exercise argument wiring
+# (embedding, model_name, chunking_strategy, top_k), not what comes back,
+# so an empty repository would trip NoChunksForConfigurationError for
+# reasons unrelated to what's being asserted.
+_DEFAULT_CHUNKS = [_chunk("ADR-0000")]
+
+
 class _FakeChunkSearchRepository:
     def __init__(self, chunks: list[RetrievedChunk] | None = None) -> None:
-        self._chunks = chunks if chunks is not None else []
+        self._chunks = chunks if chunks is not None else _DEFAULT_CHUNKS
         self.calls: list[dict[str, object]] = []
 
     def find_similar_chunks(
@@ -42,16 +61,6 @@ class _FakeChunkSearchRepository:
             }
         )
         return self._chunks
-
-
-def _chunk(adr_code: str) -> RetrievedChunk:
-    return RetrievedChunk(
-        adr_code=adr_code,
-        title="A decision",
-        heading_path="Decision",
-        content="Some content.",
-        similarity=0.9,
-    )
 
 
 def test_execute_embeds_the_query_with_embed_query() -> None:
@@ -113,7 +122,32 @@ def test_execute_uses_a_chunking_strategy_matching_non_default_ingestion_setting
     expected_strategy = build_chunking_strategy(500, contextual_header=False)
 
     RetrieveChunksUseCase(
-        embedder, repo, max_chars=500, contextual_header=False
+        embedder, repo, chunking=ChunkingConfig(max_chars=500, contextual_header=False)
     ).execute("query")
 
     assert repo.calls[0]["chunking_strategy"] == expected_strategy
+
+
+def test_execute_raises_when_the_repository_finds_nothing_for_this_configuration() -> (
+    None
+):
+    """An empty result is never a legitimate "no answer" -- the similarity
+    search still returns up to top_k rows as long as any chunk exists under
+    this (model, chunking_strategy). An empty list means the configuration
+    itself doesn't match what ingestion used."""
+    embedder = _FakeEmbedder()
+    repo = _FakeChunkSearchRepository(chunks=[])
+
+    with pytest.raises(NoChunksForConfigurationError, match="fake-model"):
+        RetrieveChunksUseCase(embedder, repo).execute("query")
+
+
+def test_execute_does_not_raise_when_top_k_is_zero_even_with_no_chunks() -> None:
+    """top_k=0 asking for nothing is the one case where an empty result is
+    genuinely expected, not a configuration mismatch."""
+    embedder = _FakeEmbedder()
+    repo = _FakeChunkSearchRepository(chunks=[])
+
+    result = RetrieveChunksUseCase(embedder, repo).execute("query", top_k=0)
+
+    assert result == []

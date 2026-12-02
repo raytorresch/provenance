@@ -1,0 +1,164 @@
+[
+  {
+    "question": "¿Qué es el Organization Entity y qué problema de multitenencia resuelve?",
+    "type": "directa",
+    "language": "es",
+    "expected_adr_codes": ["ADR-0001"]
+  },
+  {
+    "question": "¿Qué es root_uuid y para qué se usa en el versionado de checklists?",
+    "type": "directa",
+    "language": "es",
+    "expected_adr_codes": ["ADR-0002"]
+  },
+  {
+    "question": "¿Qué estados tiene la máquina de reconciliación de assets (ORPHAN, PENDING_BINARY, AVAILABLE) en el protocolo de sincronización?",
+    "type": "directa",
+    "language": "es",
+    "expected_adr_codes": ["ADR-0009"]
+  },
+  {
+    "question": "¿Qué rol juegan RevenueCat y Stripe en la arquitectura de paywall?",
+    "type": "directa",
+    "language": "es",
+    "expected_adr_codes": ["ADR-0011"]
+  },
+  {
+    "question": "What is the Organization Entity and what multitenancy problem does it solve?",
+    "type": "directa",
+    "language": "en",
+    "expected_adr_codes": ["ADR-0001"]
+  },
+  {
+    "question": "What role do RevenueCat and Stripe play in the paywall architecture?",
+    "type": "directa",
+    "language": "en",
+    "expected_adr_codes": ["ADR-0011"]
+  },
+  {
+    "question": "Si el celular reenvía el mismo reporte varias veces por una mala conexión, ¿cómo evita el backend guardarlo dos veces?",
+    "type": "parafraseada",
+    "language": "es",
+    "expected_adr_codes": ["ADR-0004"]
+  },
+  {
+    "question": "¿Por qué no se puede editar directamente una checklist ya enviada, y qué pasa en su lugar cuando se corrige algo?",
+    "type": "parafraseada",
+    "language": "es",
+    "expected_adr_codes": ["ADR-0002"]
+  },
+  {
+    "question": "¿Qué pasa si la foto de un reporte llega al servidor antes que la información del reporte en sí?",
+    "type": "parafraseada",
+    "language": "es",
+    "expected_adr_codes": ["ADR-0009"]
+  },
+  {
+    "question": "Si un trabajador es administrador en una empresa pero solo supervisor en un proyecto de otra empresa, ¿cómo maneja el sistema esos dos niveles de permisos distintos?",
+    "type": "parafraseada",
+    "language": "es",
+    "expected_adr_codes": ["ADR-0006"]
+  },
+  {
+    "question": "If the phone resends the same report several times because of a bad connection, how does the backend avoid saving it twice?",
+    "type": "parafraseada",
+    "language": "en",
+    "expected_adr_codes": ["ADR-0004"]
+  },
+  {
+    "question": "What happens if a report's photo reaches the server before the report's own metadata?",
+    "type": "parafraseada",
+    "language": "en",
+    "expected_adr_codes": ["ADR-0009"]
+  },
+  {
+    "question": "¿Cómo garantiza el sistema la integridad y el orden correcto de los datos cuando el móvil sincroniza reportes, fotos y proyectos de forma asíncrona y en cualquier orden?",
+    "type": "multi_adr",
+    "language": "es",
+    "expected_adr_codes": ["ADR-0004", "ADR-0009", "ADR-0010"]
+  },
+  {
+    "question": "¿Qué mecanismos evitan duplicados y reconcilian fotos y metadatos cuando el dispositivo se queda sin conexión a mitad de la sincronización?",
+    "type": "multi_adr",
+    "language": "es",
+    "expected_adr_codes": ["ADR-0004", "ADR-0009"]
+  },
+  {
+    "question": "How does the system guarantee data integrity and correct ordering when the mobile app syncs reports, photos and projects asynchronously and out of order?",
+    "type": "multi_adr",
+    "language": "en",
+    "expected_adr_codes": ["ADR-0004", "ADR-0009", "ADR-0010"]
+  },
+  {
+    "question": "¿Cuál es la mejor receta para hacer una tortilla de patatas?",
+    "type": "sin_respuesta",
+    "language": "es",
+    "expected_adr_codes": []
+  },
+  {
+    "question": "¿Cómo configuro un Horizontal Pod Autoscaler en Kubernetes para mi clúster?",
+    "type": "sin_respuesta",
+    "language": "es",
+    "expected_adr_codes": []
+  },
+  {
+    "question": "¿Cuál es el tamaño máximo en megabytes permitido para una foto subida desde la app móvil?",
+    "type": "negativa_dificil",
+    "language": "es",
+    "expected_adr_codes": []
+  },
+  {
+    "question": "¿Qué algoritmo de hashing se usa para almacenar las contraseñas de los usuarios nativos (email/password)?",
+    "type": "negativa_dificil",
+    "language": "es",
+    "expected_adr_codes": []
+  },
+  {
+    "question": "¿Cuánto tiempo de validez tiene el idToken de Firebase antes de expirar?",
+    "type": "negativa_dificil",
+    "language": "es",
+    "expected_adr_codes": []
+  },
+  {
+    "question": "¿Qué motor de base de datos usa el backend, PostgreSQL o MySQL?",
+    "type": "negativa_dificil",
+    "language": "es",
+    "expected_adr_codes": []
+  },
+  {
+    "question": "¿El sistema ofrece autenticación de dos factores (2FA) para los usuarios administradores?",
+    "type": "negativa_dificil",
+    "language": "es",
+    "expected_adr_codes": []
+  },
+  {
+    "question": "¿Cuánto tiempo permanece disponible la URL firmada del PDF generado antes de expirar?",
+    "type": "negativa_dificil",
+    "language": "es",
+    "expected_adr_codes": []
+  },
+  {
+    "question": "¿Qué política de reintentos sigue el envío de notificaciones push por FCM cuando falla la entrega?",
+    "type": "negativa_dificil",
+    "language": "es",
+    "expected_adr_codes": []
+  },
+  {
+    "question": "¿Cuál es el periodo de retención de los registros en rc_webhook_logs antes de eliminarse?",
+    "type": "negativa_dificil",
+    "language": "es",
+    "expected_adr_codes": []
+  },
+  {
+    "question": "Which database engine does the backend use, PostgreSQL or MySQL?",
+    "type": "negativa_dificil",
+    "language": "en",
+    "expected_adr_codes": []
+  },
+  {
+    "question": "How long is the Firebase idToken valid before it expires?",
+    "type": "negativa_dificil",
+    "language": "en",
+    "expected_adr_codes": []
+  }
+]

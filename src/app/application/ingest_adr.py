@@ -1,11 +1,7 @@
 import hashlib
 from enum import StrEnum
 
-from app.domain.chunking import (
-    DEFAULT_MAX_CHARS,
-    build_chunking_strategy,
-    chunk_markdown,
-)
+from app.domain.chunking import ChunkingConfig, chunk_markdown
 from app.domain.entities import (
     DocumentInput,
     FetchDocumentPayload,
@@ -30,20 +26,16 @@ class IngestAdrUseCase:
         self,
         repository: SaveDocumentPort,
         embedder: EmbeddingProviderPort,
-        max_chars: int = DEFAULT_MAX_CHARS,
-        contextual_header: bool = True,
+        chunking: ChunkingConfig | None = None,
     ) -> None:
         self._repo = repository
         self._embedder = embedder
-        self._max_chars = max_chars
-        self._contextual_header = contextual_header
+        self._chunking = chunking or ChunkingConfig()
 
     def execute(self, doc: DocumentInput) -> IngestOutcome | SaveOutcome:
         """Ingesta un ADR de forma idempotente."""
         content_hash = hashlib.sha256(doc.raw_markdown.encode("utf-8")).hexdigest()
-        strategy = build_chunking_strategy(
-            max_chars=self._max_chars, contextual_header=self._contextual_header
-        )
+        strategy = self._chunking.strategy_label
 
         fetch_payload = FetchDocumentPayload(
             adr_code=doc.adr_code,
@@ -57,12 +49,12 @@ class IngestAdrUseCase:
             return IngestOutcome.ALREADY_EXISTS
 
         # 2. Dominio: fragmentar Markdown
-        chunks = chunk_markdown(doc.raw_markdown, max_chars=self._max_chars)
+        chunks = chunk_markdown(doc.raw_markdown, max_chars=self._chunking.max_chars)
         if not chunks:
             return IngestOutcome.NO_CONTENT
 
         # 3. Contextual Header Injection antes de embeber (parte de `strategy`)
-        if self._contextual_header:
+        if self._chunking.contextual_header:
             texts_to_embed = [f"{c.heading_path}\n\n{c.content}" for c in chunks]
         else:
             texts_to_embed = [c.content for c in chunks]

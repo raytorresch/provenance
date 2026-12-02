@@ -15,3 +15,8 @@ wheels/
 .pytest_cache
 .ruff_cache
 .vscode
+
+# Per-run retrieval eval output, named after the config that produced it
+# (chunking strategy, embedding model, top_k). The questions set in
+# eval/questions.json is tracked; these result CSVs are not.
+/eval/results/*.csv
