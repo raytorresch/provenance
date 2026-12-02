@@ -48,4 +48,16 @@ class SaveDocumentPort(Protocol):
     ) -> SaveOutcome: ...
 
 
+class LLMPort(Protocol):
+    """Puerto de salida para generar respuestas en lenguaje natural sin
+    acoplarse a un proveedor concreto (Anthropic/OpenAI/local). El prompt ya
+    llega construido (ver app.application.answer_prompt): este puerto solo
+    envía system/user al modelo y devuelve el texto generado."""
+
+    @property
+    def model_name(self) -> str: ...
+
+    def generate(self, system_prompt: str, user_prompt: str) -> str: ...
+
+
 # HealthCheckPort/use-case no agregado debido a la tribialidad

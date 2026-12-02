@@ -57,6 +57,19 @@ class Settings(BaseSettings):
     EMBEDDING_BASE_URL: str | None = Field(default=None)
     EMBEDDING_MODEL: str = Field(default="text-embedding-3-small")
 
+    # LLM (respuesta generativa, ver app.adapters.outbound.llm.anthropic_llm).
+    # Un único proveedor por ahora (Anthropic), a diferencia de embeddings:
+    # sin EMBEDDING_PROVIDER-style enum hasta que haya un segundo adaptador
+    # que lo justifique.
+    ANTHROPIC_API_KEY: str | None = Field(default=None)
+    # Verifica el identificador de modelo vigente en la documentación de
+    # Anthropic antes de desplegar: este default puede quedar obsoleto.
+    LLM_MODEL: str = Field(default="claude-haiku-5-5")
+    # Baja a propósito: la respuesta debe citar el contexto recuperado, no
+    # variar entre llamadas con la misma pregunta.
+    LLM_TEMPERATURE: float = Field(default=0.0)
+    LLM_MAX_TOKENS: int = Field(default=1024)
+
 
 @lru_cache
 def get_settings() -> Settings:
