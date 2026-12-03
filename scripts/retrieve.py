@@ -11,7 +11,10 @@ from _eval_questions import (
     score_question,
 )
 
-from app.application.retrieve import NoChunksForConfigurationError, RetrieveChunksUseCase
+from app.application.retrieve import (
+    NoChunksForConfigurationError,
+    RetrieveChunksUseCase,
+)
 from app.bootstrap import retrieve_use_case
 from app.domain.chunking import DEFAULT_MAX_CHARS, ChunkingConfig
 from app.domain.entities import RetrievedChunk
@@ -28,7 +31,9 @@ def print_top_chunks(chunks: list[RetrievedChunk]) -> None:
     print(header)
     print("-" * len(header))
     for rank, chunk in enumerate(chunks, start=1):
-        print(f"{rank:<3} {chunk.adr_code:<12} {chunk.similarity:<10.4f} {chunk.heading_path}")
+        print(
+            f"{rank:<3} {chunk.adr_code:<12} {chunk.similarity:<10.4f} {chunk.heading_path}"
+        )
 
 
 def run_single_query(use_case: RetrieveChunksUseCase, query: str, top_k: int) -> None:

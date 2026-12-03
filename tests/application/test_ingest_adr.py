@@ -189,7 +189,9 @@ def test_execute_with_different_max_chars_produces_a_different_strategy_label() 
     embedder = _FakeEmbedder()
     doc = _make_doc("# Title\nSome content.")
 
-    IngestAdrUseCase(repo, embedder, chunking=ChunkingConfig(max_chars=500)).execute(doc)
+    IngestAdrUseCase(repo, embedder, chunking=ChunkingConfig(max_chars=500)).execute(
+        doc
+    )
 
     assert repo.save_calls[0].chunking_strategy == build_chunking_strategy(
         500, contextual_header=True

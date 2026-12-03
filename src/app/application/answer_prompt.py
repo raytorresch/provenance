@@ -33,7 +33,7 @@ _SYSTEM_PROMPT = (
     "cita del fragmento del que proviene, exactamente con el formato "
     "[ADR-XXXX > ruta de encabezado] tal como aparece en el contexto.\n"
     "3. Si el contexto no contiene suficiente información para responder "
-    "con certeza, responde únicamente \"No lo sé\" (o su equivalente en el "
+    'con certeza, responde únicamente "No lo sé" (o su equivalente en el '
     "idioma de la pregunta) en lugar de inventar o inferir una respuesta.\n"
     "4. Responde siempre en el mismo idioma en el que está escrita la "
     "pregunta."

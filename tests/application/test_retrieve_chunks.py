@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import pytest
 
-from app.application.retrieve import NoChunksForConfigurationError, RetrieveChunksUseCase
+from app.application.retrieve import (
+    NoChunksForConfigurationError,
+    RetrieveChunksUseCase,
+)
 from app.domain.chunking import ChunkingConfig, build_chunking_strategy
 from app.domain.entities import RetrievedChunk
 

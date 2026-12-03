@@ -32,16 +32,15 @@ class _FakeAnthropicClient:
         self.messages = _FakeMessagesResource(reply_text)
 
 
-def test_generate_sends_system_user_model_temperature_and_max_tokens() -> None:
+def test_generate_sends_system_user_model_and_max_tokens() -> None:
     client = _FakeAnthropicClient()
-    llm = AnthropicLLM(client, model_name="fake-model", temperature=0.0, max_tokens=512)
+    llm = AnthropicLLM(client, model_name="fake-model", max_tokens=512)
 
     llm.generate(system_prompt="be terse", user_prompt="2+2?")
 
     assert client.messages.received_kwargs == {
         "model": "fake-model",
         "max_tokens": 512,
-        "temperature": 0.0,
         "system": "be terse",
         "messages": [{"role": "user", "content": "2+2?"}],
     }
@@ -49,7 +48,7 @@ def test_generate_sends_system_user_model_temperature_and_max_tokens() -> None:
 
 def test_generate_returns_the_concatenated_text_of_text_blocks() -> None:
     client = _FakeAnthropicClient(reply_text="4")
-    llm = AnthropicLLM(client, model_name="fake-model", temperature=0.0, max_tokens=512)
+    llm = AnthropicLLM(client, model_name="fake-model", max_tokens=512)
 
     result = llm.generate(system_prompt="be terse", user_prompt="2+2?")
 
@@ -73,7 +72,6 @@ def test_generate_ignores_non_text_blocks() -> None:
     llm = AnthropicLLM(
         _ClientReturningMixedContent(),
         model_name="fake-model",
-        temperature=0.0,
         max_tokens=512,
     )
 
@@ -83,14 +81,12 @@ def test_generate_ignores_non_text_blocks() -> None:
 
 
 def test_model_name_property_exposes_the_configured_model() -> None:
-    llm = AnthropicLLM(
-        _FakeAnthropicClient(), model_name="fake-model", temperature=0.0, max_tokens=512
-    )
+    llm = AnthropicLLM(_FakeAnthropicClient(), model_name="fake-model", max_tokens=512)
 
     assert llm.model_name == "fake-model"
 
 
-def test_from_settings_wires_api_key_model_temperature_and_max_tokens(monkeypatch) -> None:
+def test_from_settings_wires_api_key_model_and_max_tokens(monkeypatch) -> None:
     captured: dict[str, object] = {}
 
     def fake_anthropic_init(self, *, api_key):
@@ -98,16 +94,13 @@ def test_from_settings_wires_api_key_model_temperature_and_max_tokens(monkeypatc
 
     import app.adapters.outbound.llm.anthropic_llm as anthropic_llm_module
 
-    monkeypatch.setattr(
-        anthropic_llm_module.Anthropic, "__init__", fake_anthropic_init
-    )
+    monkeypatch.setattr(anthropic_llm_module.Anthropic, "__init__", fake_anthropic_init)
 
     settings = Settings(
         _env_file=None,
         VECTOR_DB_URL="postgresql://test:test@localhost:5432/test",
         ANTHROPIC_API_KEY="setting-key",
         LLM_MODEL="claude-haiku-5-5",
-        LLM_TEMPERATURE=0.2,
         LLM_MAX_TOKENS=256,
     )
 
@@ -115,5 +108,4 @@ def test_from_settings_wires_api_key_model_temperature_and_max_tokens(monkeypatc
 
     assert captured["api_key"] == "setting-key"
     assert llm.model_name == "claude-haiku-5-5"
-    assert llm._temperature == 0.2
     assert llm._max_tokens == 256

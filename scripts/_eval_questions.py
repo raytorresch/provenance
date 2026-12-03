@@ -77,7 +77,11 @@ def score_question(
 
     top1_correct = bool(chunks) and chunks[0].adr_code in expected
     first_rank = next(
-        (rank for rank, code in enumerate(retrieved_codes, start=1) if code in expected),
+        (
+            rank
+            for rank, code in enumerate(retrieved_codes, start=1)
+            if code in expected
+        ),
         None,
     )
 

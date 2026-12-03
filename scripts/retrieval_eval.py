@@ -7,7 +7,10 @@ from pathlib import Path
 
 from _eval_questions import EVAL_DIR, EvalQuestion, load_questions, score_question
 
-from app.application.retrieve import NoChunksForConfigurationError, RetrieveChunksUseCase
+from app.application.retrieve import (
+    NoChunksForConfigurationError,
+    RetrieveChunksUseCase,
+)
 from app.bootstrap import retrieve_use_case
 from app.domain.chunking import DEFAULT_MAX_CHARS, ChunkingConfig
 
@@ -115,12 +118,14 @@ def print_similarity_overlap(rows: list[dict[str, object]]) -> None:
     answered = [
         row["top1_similarity"]
         for row in rows
-        if row["expected_adr_codes"] != _NO_EXPECTED_ADR and row["top1_similarity"] is not None
+        if row["expected_adr_codes"] != _NO_EXPECTED_ADR
+        and row["top1_similarity"] is not None
     ]
     unanswered = [
         row["top1_similarity"]
         for row in rows
-        if row["expected_adr_codes"] == _NO_EXPECTED_ADR and row["top1_similarity"] is not None
+        if row["expected_adr_codes"] == _NO_EXPECTED_ADR
+        and row["top1_similarity"] is not None
     ]
 
     print()
@@ -181,7 +186,9 @@ def print_summary(rows: list[dict[str, object]]) -> None:
                 f"MRR={metrics['mrr']:.4f}"
             )
 
-    negative_rows = [row for row in rows if row["expected_adr_codes"] == _NO_EXPECTED_ADR]
+    negative_rows = [
+        row for row in rows if row["expected_adr_codes"] == _NO_EXPECTED_ADR
+    ]
     if negative_rows:
         print(f"\nQuestions with no expected answer (n={len(negative_rows)}):")
         for row in negative_rows:
@@ -194,7 +201,9 @@ def print_summary(rows: list[dict[str, object]]) -> None:
 def save_results_table(rows: list[dict[str, object]], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as output_file:
-        writer = csv.DictWriter(output_file, fieldnames=_FIELDNAMES, extrasaction="ignore")
+        writer = csv.DictWriter(
+            output_file, fieldnames=_FIELDNAMES, extrasaction="ignore"
+        )
         writer.writeheader()
         writer.writerows(rows)
 

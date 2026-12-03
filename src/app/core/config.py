@@ -65,9 +65,6 @@ class Settings(BaseSettings):
     # Verifica el identificador de modelo vigente en la documentación de
     # Anthropic antes de desplegar: este default puede quedar obsoleto.
     LLM_MODEL: str = Field(default="claude-haiku-5-5")
-    # Baja a propósito: la respuesta debe citar el contexto recuperado, no
-    # variar entre llamadas con la misma pregunta.
-    LLM_TEMPERATURE: float = Field(default=0.0)
     LLM_MAX_TOKENS: int = Field(default=1024)
 
 
