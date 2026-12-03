@@ -1,7 +1,7 @@
 from enum import StrEnum
 from functools import lru_cache
 
-from pydantic import AliasChoices, AliasPath, Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,29 +18,15 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    PROJECT_NAME: str = Field(
-        default="Provenance",
-        validation_alias=AliasChoices("PROJECT_NAME", AliasPath("project", "name")),
-    )
-    VERSION: str = Field(
-        default="1.0.0",
-        validation_alias=AliasChoices("VERSION", AliasPath("project", "version")),
-    )
-    API_V1_STR: str = Field(
-        default="/api/v1",
-        validation_alias=AliasChoices("API_V1_STR", AliasPath("project", "api_v1_str")),
-    )
+    PROJECT_NAME: str = Field(default="Provenance")
+    VERSION: str = Field(default="1.0.0")
+    API_V1_STR: str = Field(default="/api/v1")
 
-    ENVIRONMENT: str = Field(
-        default="development",
-        validation_alias=AliasChoices("ENVIRONMENT", AliasPath("environment")),
-    )
+    ENVIRONMENT: str = Field(default="development")
 
     # Required: no default. Without a real DB URL the app must fail fast at
     # startup with a clear validation error, not limp along with None.
-    VECTOR_DB_URL: str = Field(
-        validation_alias=AliasChoices("VECTOR_DB_URL", AliasPath("database", "url")),
-    )
+    VECTOR_DB_URL: str
 
     # EMBEDDING_PROVIDER is typed as the enum (not str) so an unknown value
     # fails Settings construction at startup, instead of only surfacing the

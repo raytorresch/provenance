@@ -10,20 +10,49 @@ from app.application.answer_question import (
     AnswerQuestionUseCase,
     AnswerResult,
 )
+from app.application.answer_response import AnswerCoverage
 from app.application.retrieve import NoChunksForConfigurationError
 from app.bootstrap import answer_question_use_case
 from app.domain.chunking import DEFAULT_MAX_CHARS, ChunkingConfig
+from app.domain.entities import RetrievedChunk
+
+
+def _print_chunks(header: str, chunks: list[RetrievedChunk]) -> None:
+    print(header)
+    for chunk in chunks:
+        print(
+            f"  [{chunk.adr_code} > {chunk.heading_path}] similarity={chunk.similarity:.4f}"
+        )
 
 
 def print_answer(result: AnswerResult) -> None:
+    """"Sources" means "the chunks the answer actually cites", never "the
+    chunks retrieval happened to return" -- printing all `result.chunks`
+    under that header would make an unsupported or refused answer look
+    backed by sources it never used. Chunks that were merely retrieved
+    (layer 1 never reaching the LLM, or the LLM citing nothing) get their
+    own, differently labeled section instead."""
     print(result.answer)
+
     if result.below_similarity_threshold:
         print("(layer 1: top-1 similarity below threshold, LLM was not called)")
+        _print_chunks("Fragmentos consultados (no citados, el LLM no los vio):", result.chunks)
         return
-    print("Sources:")
-    for chunk in result.chunks:
+
+    if not result.citations_valid:
         print(
-            f"  [{chunk.adr_code} > {chunk.heading_path}] similarity={chunk.similarity:.4f}"
+            f"WARNING: citation check failed -- invalid ids {result.invalid_citations} "
+            "(or the LLM's response wasn't the expected JSON at all)"
+        )
+
+    if result.coverage is AnswerCoverage.PARTIAL:
+        print("(partial answer: the retrieved context only covered part of the question)")
+
+    if result.cited_chunks:
+        _print_chunks("Sources:", result.cited_chunks)
+    else:
+        _print_chunks(
+            "Fragmentos consultados (ninguno citado en la respuesta):", result.chunks
         )
 
 

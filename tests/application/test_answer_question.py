@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import json
+
 from app.application.answer_question import (
     NO_ANSWER_MESSAGE,
     AnswerQuestionUseCase,
 )
+from app.application.answer_response import AnswerCoverage
 from app.application.retrieve import RetrieveChunksUseCase
 from app.domain.entities import RetrievedChunk
 
@@ -45,8 +48,20 @@ class _FakeChunkSearchRepository:
 
 
 class _FakeLLM:
-    def __init__(self, answer: str = "The answer.") -> None:
-        self._answer = answer
+    """Returns `raw` verbatim if given, else the JSON encoding of
+    answer/cited/coverage -- the shape AnswerQuestionUseCase expects from a
+    real LLMPort."""
+
+    def __init__(
+        self,
+        answer: str = "The answer.",
+        cited: list[int] | None = None,
+        coverage: str = "full",
+        raw: str | None = None,
+    ) -> None:
+        self._raw = raw if raw is not None else json.dumps(
+            {"answer": answer, "cited": cited or [], "coverage": coverage}
+        )
         self.received_prompts: list[tuple[str, str]] = []
 
     @property
@@ -55,7 +70,7 @@ class _FakeLLM:
 
     def generate(self, system_prompt: str, user_prompt: str) -> str:
         self.received_prompts.append((system_prompt, user_prompt))
-        return self._answer
+        return self._raw
 
 
 def _make_use_case(
@@ -70,12 +85,12 @@ def _make_use_case(
 
 def test_execute_returns_the_llm_answer_and_the_retrieved_chunks() -> None:
     chunks = [_chunk("ADR-0009")]
-    llm = _FakeLLM(answer="We use pgvector [ADR-0009 > Decision].")
+    llm = _FakeLLM(answer="We use pgvector [1].", cited=[1])
     use_case = _make_use_case(chunks, llm)
 
     result = use_case.execute("why pgvector?")
 
-    assert result.answer == "We use pgvector [ADR-0009 > Decision]."
+    assert result.answer == "We use pgvector [1]."
     assert result.chunks == chunks
 
 
@@ -89,7 +104,7 @@ def test_execute_sends_the_llm_a_prompt_built_from_the_retrieved_chunks() -> Non
     assert len(llm.received_prompts) == 1
     system_prompt, user_prompt = llm.received_prompts[0]
     assert "DATO" in system_prompt
-    assert "[ADR-0009 > Decision]" in user_prompt
+    assert "[1] ADR-0009 > Decision" in user_prompt
     assert "<question>\nwhy pgvector?\n</question>" in user_prompt
 
 
@@ -131,12 +146,16 @@ def test_execute_returns_no_answer_message_without_calling_the_llm_below_thresho
     assert result.answer == NO_ANSWER_MESSAGE
     assert result.below_similarity_threshold is True
     assert result.chunks == chunks
+    assert result.citations_valid is True
+    assert result.invalid_citations == []
+    assert result.cited_chunks == []
+    assert result.coverage is None
     assert llm.received_prompts == []
 
 
 def test_execute_calls_the_llm_at_or_above_threshold() -> None:
     chunks = [_chunk("ADR-0001", similarity=0.57)]
-    llm = _FakeLLM(answer="An answer.")
+    llm = _FakeLLM(answer="An answer.", cited=[1])
     use_case = _make_use_case(chunks, llm, min_similarity=0.57)
 
     result = use_case.execute("query")
@@ -144,3 +163,111 @@ def test_execute_calls_the_llm_at_or_above_threshold() -> None:
     assert result.answer == "An answer."
     assert result.below_similarity_threshold is False
     assert len(llm.received_prompts) == 1
+
+
+# --- citation validation ----------------------------------------------------
+
+
+def test_execute_marks_citations_valid_when_every_cited_id_was_retrieved() -> None:
+    chunks = [_chunk("ADR-0001"), _chunk("ADR-0002")]
+    llm = _FakeLLM(answer="answer [1][2].", cited=[1, 2])
+    use_case = _make_use_case(chunks, llm)
+
+    result = use_case.execute("query")
+
+    assert result.citations_valid is True
+    assert result.invalid_citations == []
+    assert result.cited_chunks == chunks
+
+
+def test_execute_marks_citations_invalid_for_an_id_outside_the_retrieved_range() -> (
+    None
+):
+    chunks = [_chunk("ADR-0001")]
+    llm = _FakeLLM(answer="answer [1][3].", cited=[1, 3])
+    use_case = _make_use_case(chunks, llm)
+
+    result = use_case.execute("query")
+
+    assert result.citations_valid is False
+    assert result.invalid_citations == [3]
+    # The valid id is still resolved even though another one was invalid.
+    assert result.cited_chunks == [chunks[0]]
+
+
+def test_execute_treats_an_empty_cited_list_as_valid() -> None:
+    chunks = [_chunk("ADR-0001")]
+    llm = _FakeLLM(answer="No lo sé.", cited=[], coverage="none")
+    use_case = _make_use_case(chunks, llm)
+
+    result = use_case.execute("query")
+
+    assert result.citations_valid is True
+    assert result.invalid_citations == []
+    assert result.cited_chunks == []
+
+
+def test_execute_resolves_cited_chunks_in_citation_order() -> None:
+    chunks = [_chunk("ADR-0001"), _chunk("ADR-0002")]
+    llm = _FakeLLM(answer="answer", cited=[2, 1])
+    use_case = _make_use_case(chunks, llm)
+
+    result = use_case.execute("query")
+
+    assert result.cited_chunks == [chunks[1], chunks[0]]
+
+
+def test_execute_falls_back_to_raw_text_and_invalid_citations_on_malformed_json() -> (
+    None
+):
+    chunks = [_chunk("ADR-0001")]
+    llm = _FakeLLM(raw="this is not json")
+    use_case = _make_use_case(chunks, llm)
+
+    result = use_case.execute("query")
+
+    assert result.answer == "this is not json"
+    assert result.citations_valid is False
+    assert result.invalid_citations == []
+    assert result.cited_chunks == []
+    assert result.coverage is None
+
+
+# --- partial-answer policy (coverage) ---------------------------------------
+
+
+def test_execute_reports_full_coverage_from_the_llm() -> None:
+    chunks = [_chunk("ADR-0001")]
+    llm = _FakeLLM(answer="An answer [1].", cited=[1], coverage="full")
+    use_case = _make_use_case(chunks, llm)
+
+    result = use_case.execute("query")
+
+    assert result.coverage == AnswerCoverage.FULL
+
+
+def test_execute_reports_partial_coverage_from_the_llm() -> None:
+    chunks = [_chunk("ADR-0001")]
+    llm = _FakeLLM(
+        answer="ADR-0001 explica el qué [1], pero no el cuándo.",
+        cited=[1],
+        coverage="partial",
+    )
+    use_case = _make_use_case(chunks, llm)
+
+    result = use_case.execute("query")
+
+    assert result.coverage == AnswerCoverage.PARTIAL
+    # A partial answer can still cite real chunks -- it isn't forced into
+    # an empty "cited" the way a full refusal is.
+    assert result.cited_chunks == chunks
+
+
+def test_execute_reports_none_coverage_from_the_llms_own_no_se() -> None:
+    chunks = [_chunk("ADR-0001")]
+    llm = _FakeLLM(answer="No lo sé.", cited=[], coverage="none")
+    use_case = _make_use_case(chunks, llm)
+
+    result = use_case.execute("query")
+
+    assert result.coverage == AnswerCoverage.NONE

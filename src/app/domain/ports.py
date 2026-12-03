@@ -27,7 +27,10 @@ class EmbeddingProviderPort(Protocol):
 
 
 class ChunkSearchPort(Protocol):
-    """Puerto de fetch"""
+    """Puerto de salida para recuperar, de entre los chunks ya persistidos,
+    los top_k más similares a un embedding de consulta (coseno/producto
+    interno u otra métrica a elección del adaptador), filtrados por el
+    modelo de embedding y la estrategia de chunking usados al ingestarlos."""
 
     def find_similar_chunks(
         self,
@@ -58,6 +61,3 @@ class LLMPort(Protocol):
     def model_name(self) -> str: ...
 
     def generate(self, system_prompt: str, user_prompt: str) -> str: ...
-
-
-# HealthCheckPort/use-case no agregado debido a la tribialidad
