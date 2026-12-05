@@ -9,6 +9,7 @@ from app.application.answer_question import (
 from app.application.answer_response import AnswerCoverage
 from app.application.retrieve import RetrieveChunksUseCase
 from app.domain.entities import RetrievedChunk
+from app.domain.ports import LLMTruncatedError
 
 
 def _chunk(adr_code: str, similarity: float = 0.9) -> RetrievedChunk:
@@ -103,7 +104,7 @@ def test_execute_sends_the_llm_a_prompt_built_from_the_retrieved_chunks() -> Non
 
     assert len(llm.received_prompts) == 1
     system_prompt, user_prompt = llm.received_prompts[0]
-    assert "DATO" in system_prompt
+    assert "DATA" in system_prompt
     assert "[1] ADR-0009 > Decision" in user_prompt
     assert "<question>\nwhy pgvector?\n</question>" in user_prompt
 
@@ -231,6 +232,58 @@ def test_execute_falls_back_to_raw_text_and_invalid_citations_on_malformed_json(
     assert result.invalid_citations == []
     assert result.cited_chunks == []
     assert result.coverage is None
+    assert result.failure == "malformed"
+
+
+# --- generate() failure modes (truncated/empty/malformed) ------------------
+
+
+def test_execute_reports_truncated_failure_without_calling_the_parser() -> None:
+    chunks = [_chunk("ADR-0001")]
+
+    class _TruncatingLLM:
+        @property
+        def model_name(self) -> str:
+            return "fake-llm"
+
+        def generate(self, system_prompt: str, user_prompt: str) -> str:
+            raise LLMTruncatedError(
+                partial_text='{"answer": "el contexto de ADR-', output_tokens=1024
+            )
+
+    use_case = _make_use_case(chunks, _TruncatingLLM())
+
+    result = use_case.execute("query")
+
+    assert result.failure == "truncated"
+    assert result.answer == '{"answer": "el contexto de ADR-'
+    assert result.citations_valid is False
+    assert result.cited_chunks == []
+    assert result.coverage is None
+
+
+def test_execute_reports_empty_failure_when_generate_returns_no_text() -> None:
+    chunks = [_chunk("ADR-0001")]
+    llm = _FakeLLM(raw="")
+    use_case = _make_use_case(chunks, llm)
+
+    result = use_case.execute("query")
+
+    assert result.failure == "empty"
+    assert result.answer == ""
+    assert result.citations_valid is False
+    assert result.cited_chunks == []
+    assert result.coverage is None
+
+
+def test_execute_reports_empty_failure_for_whitespace_only_output() -> None:
+    chunks = [_chunk("ADR-0001")]
+    llm = _FakeLLM(raw="   \n  ")
+    use_case = _make_use_case(chunks, llm)
+
+    result = use_case.execute("query")
+
+    assert result.failure == "empty"
 
 
 # --- partial-answer policy (coverage) ---------------------------------------
@@ -271,3 +324,56 @@ def test_execute_reports_none_coverage_from_the_llms_own_no_se() -> None:
     result = use_case.execute("query")
 
     assert result.coverage == AnswerCoverage.NONE
+
+
+# --- coverage=none/cited contract violation ---------------------------------
+
+
+def test_execute_treats_non_empty_cited_with_none_coverage_as_a_contract_violation() -> (
+    None
+):
+    chunks = [_chunk("ADR-0001")]
+    llm = _FakeLLM(answer="No lo sé.", cited=[1], coverage="none")
+    use_case = _make_use_case(chunks, llm)
+
+    result = use_case.execute("query")
+
+    assert result.coverage == AnswerCoverage.NONE
+    assert result.citations_valid is False
+    assert result.invalid_citations == [1]
+    # Never rendered as if the refusal were backed by sources.
+    assert result.cited_chunks == []
+
+
+def test_execute_still_validates_citations_normally_when_coverage_is_not_none() -> (
+    None
+):
+    """The contract-violation check is specific to coverage=none -- a
+    citation that's merely out of range on a full/partial answer still
+    goes through the ordinary validate_citations path, unaffected."""
+    chunks = [_chunk("ADR-0001")]
+    llm = _FakeLLM(answer="answer [1][3].", cited=[1, 3], coverage="full")
+    use_case = _make_use_case(chunks, llm)
+
+    result = use_case.execute("query")
+
+    assert result.citations_valid is False
+    assert result.invalid_citations == [3]
+    assert result.cited_chunks == [chunks[0]]
+
+
+# --- exposed model names (for eval CSV naming) ------------------------------
+
+
+def test_embedding_model_name_exposes_the_retrieve_use_cases_embedder() -> None:
+    chunks = [_chunk("ADR-0001")]
+    use_case = _make_use_case(chunks, _FakeLLM())
+
+    assert use_case.embedding_model_name == "fake-model"
+
+
+def test_llm_model_name_exposes_the_llms_model_name() -> None:
+    chunks = [_chunk("ADR-0001")]
+    use_case = _make_use_case(chunks, _FakeLLM())
+
+    assert use_case.llm_model_name == "fake-llm"

@@ -51,7 +51,8 @@
     "question": "¿Qué pasa si la foto de un reporte llega al servidor antes que la información del reporte en sí?",
     "type": "parafraseada",
     "language": "es",
-    "expected_adr_codes": ["ADR-0009"]
+    "expected_adr_codes": ["ADR-0009"],
+    "notes": "ADR-0009 (estados ORPHAN/PENDING_BINARY/AVAILABLE) y ADR-0010 (late binding / orden padre-hijo) cubren partes adyacentes del mismo problema de orden de llegada; un top-1 en ADR-0010 citando también ADR-0009 es una ambigüedad real del dominio, no necesariamente un fallo de retrieval."
   },
   {
     "question": "Si un trabajador es administrador en una empresa pero solo supervisor en un proyecto de otra empresa, ¿cómo maneja el sistema esos dos niveles de permisos distintos?",
@@ -69,7 +70,8 @@
     "question": "What happens if a report's photo reaches the server before the report's own metadata?",
     "type": "parafraseada",
     "language": "en",
-    "expected_adr_codes": ["ADR-0009"]
+    "expected_adr_codes": ["ADR-0009"],
+    "notes": "Same ADR-0009/ADR-0010 overlap as the Spanish paraphrase of this question above -- see its notes."
   },
   {
     "question": "¿Cómo garantiza el sistema la integridad y el orden correcto de los datos cuando el móvil sincroniza reportes, fotos y proyectos de forma asíncrona y en cualquier orden?",
@@ -132,10 +134,11 @@
     "expected_adr_codes": []
   },
   {
-    "question": "¿Cuánto tiempo permanece disponible la URL firmada del PDF generado antes de expirar?",
+    "question": "¿Qué TTL tiene el signed URL del PDF en producción?",
     "type": "negativa_dificil",
     "language": "es",
-    "expected_adr_codes": []
+    "expected_adr_codes": [],
+    "notes": "Antes decía '¿Cuánto tiempo permanece disponible la URL firmada del PDF generado antes de expirar?'. ADR-0008 sí menciona un plan de 10-15 min para signed URLs, pero es un plan de acción (V3) para storage en general, no una confirmación de que esté desplegado para los PDF de ADR-0005 -- la pregunta original era respondible con esa salvedad, lo que la volvía una negativa ambigua, no una realmente sin respuesta. 'en producción' fuerza a pedir un valor confirmado-desplegado que ningún ADR confirma para PDFs específicamente."
   },
   {
     "question": "¿Qué política de reintentos sigue el envío de notificaciones push por FCM cuando falla la entrega?",

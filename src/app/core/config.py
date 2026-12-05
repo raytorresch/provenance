@@ -51,7 +51,13 @@ class Settings(BaseSettings):
     # Verifica el identificador de modelo vigente en la documentación de
     # Anthropic antes de desplegar: este default puede quedar obsoleto.
     LLM_MODEL: str = Field(default="claude-haiku-5-5")
-    LLM_MAX_TOKENS: int = Field(default=1024)
+    # 4096, no 1024: con preguntas multi_adr (varios ADR a la vez) el
+    # modelo puede gastar presupuesto en razonamiento antes del bloque de
+    # texto final, y con 1024 eso cortaba la respuesta a media frase --
+    # ver LLMTruncatedError en app.domain.ports. Punto de partida, no un
+    # valor medido; revisar junto con DEFAULT_MIN_SIMILARITY si cambia el
+    # modelo o el tamaño típico de respuesta.
+    LLM_MAX_TOKENS: int = Field(default=4096)
 
 
 @lru_cache

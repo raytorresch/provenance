@@ -2,10 +2,15 @@ from __future__ import annotations
 
 import argparse
 import csv
-import re
 from pathlib import Path
 
-from _eval_questions import EVAL_DIR, EvalQuestion, load_questions, score_question
+from _eval_questions import (
+    EVAL_DIR,
+    EvalQuestion,
+    load_questions,
+    sanitize_for_filename,
+    score_question,
+)
 
 from app.application.retrieve import (
     NoChunksForConfigurationError,
@@ -29,16 +34,12 @@ _FIELDNAMES = [
 _NO_EXPECTED_ADR = "none"
 
 
-def _sanitize_for_filename(value: str) -> str:
-    return re.sub(r"[^A-Za-z0-9]+", "_", value).strip("_")
-
-
 def default_results_path(chunking: ChunkingConfig, model_name: str, top_k: int) -> Path:
     """Names the results file after the exact config that produced it
     (chunking strategy, embedding model, top_k), so sweeping configs during
     chunking experiments doesn't have one run silently overwrite another."""
-    strategy_part = _sanitize_for_filename(chunking.strategy_label)
-    model_part = _sanitize_for_filename(model_name)
+    strategy_part = sanitize_for_filename(chunking.strategy_label)
+    model_part = sanitize_for_filename(model_name)
     filename = f"{strategy_part}__{model_part}__k{top_k}.csv"
     return EVAL_DIR / "results" / filename
 

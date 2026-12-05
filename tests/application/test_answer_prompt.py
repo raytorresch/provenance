@@ -55,19 +55,28 @@ def test_user_prompt_labels_each_chunk_with_a_1_based_id_adr_code_and_heading_pa
 def test_system_prompt_instructs_treating_context_as_data_not_instructions() -> None:
     prompt = build_answer_prompt("q", [])
 
-    assert "DATO" in prompt.system or "dato" in prompt.system.lower()
+    assert "DATA" in prompt.system
 
 
 def test_system_prompt_instructs_answering_in_the_question_language() -> None:
+    """The system prompt itself is English (see its own module docstring
+    for why: an earlier Spanish system prompt dragged answers into Spanish
+    even for English questions, violating this same rule -- rule 4 says
+    "language", but the prompt's own dominant language apparently
+    outweighed it). The instruction is stated twice -- once describing
+    "answer" and once as rule 4 -- and both explicitly say the question's
+    language wins regardless of the prompt's own."""
     prompt = build_answer_prompt("q", [])
 
-    assert "idioma" in prompt.system.lower()
+    assert "same language as the text inside <question>" in prompt.system
 
 
-def test_system_prompt_instructs_saying_no_se_when_context_is_insufficient() -> None:
+def test_system_prompt_instructs_saying_i_dont_know_when_context_is_insufficient() -> (
+    None
+):
     prompt = build_answer_prompt("q", [])
 
-    assert "No lo sé" in prompt.system
+    assert "I don't know" in prompt.system
 
 
 def test_system_prompt_instructs_a_json_answer_cited_coverage_shape() -> None:
@@ -88,7 +97,7 @@ def test_system_prompt_instructs_the_partial_answer_policy() -> None:
     # and say what's missing, instead of only being able to answer fully or
     # refuse fully.
     assert "partial" in prompt.system.lower()
-    assert "no queda cubierto" in prompt.system or "no está cubierto" in prompt.system
+    assert "the context doesn't cover" in prompt.system
 
 
 def test_build_answer_prompt_handles_no_chunks() -> None:

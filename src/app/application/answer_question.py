@@ -16,6 +16,33 @@ silently treated as a clean answer: citations_valid is set to False,
 invalid_citations stays empty since there's nothing to check against, and
 coverage stays None since there's no parsed judgment to report either.
 
+A response can also parse perfectly and still break the prompt's own
+contract: coverage="none" ("nothing in the context answers this") with a
+non-empty "cited" (observed in practice -- a "No lo sé" that still listed
+sources). That's not a partial answer that forgot to say "partial"; it's
+caught explicitly before the normal citation check and forced to
+citations_valid=False with every cited id reported invalid, rather than
+rendering a refusal as if it were backed by sources.
+
+Before any of that parsing happens, generate()'s raw output can already be
+unusable in three different ways, each with a different cause -- collapsing
+them into one generic "citations_valid=False" would hide which one
+happened and so which fix applies (see AnswerResult.failure):
+- "truncated": LLMTruncatedError (see app.domain.ports) -- the provider
+  hit its max_tokens budget before finishing. Seen in practice on
+  multi_adr questions: the model spends tokens on reasoning before the
+  final text block, and a tight budget cuts the JSON off mid-object. Fix:
+  raise LLM_MAX_TOKENS (see app.core.config), or shorten the prompt.
+- "empty": generate() returned "" (or whitespace) with no error -- e.g.
+  the whole budget went to a non-"text" content block. A fix for this
+  looks the same as for "truncated" but the two are kept distinct because
+  they're detected differently (one is an adapter-raised error, the other
+  a return value) and an "empty" that *isn't* also hitting max_tokens would
+  point at a different bug.
+- "malformed": non-empty text that still isn't the {"answer", "cited",
+  "coverage"} JSON shape (see MalformedAnswerResponseError) -- a prompt or
+  model-compliance problem, not a budget one.
+
 "coverage" is the partial-answer policy: a question whose context only
 partly answers it no longer has to collapse into either a full answer that
 quietly papers over the gap, or a full "No lo sé" that throws away a real
@@ -49,6 +76,7 @@ embedding model evolve.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Literal
 
 from app.application.answer_prompt import build_answer_prompt
 from app.application.answer_response import (
@@ -59,7 +87,13 @@ from app.application.answer_response import (
 )
 from app.application.retrieve import RetrieveChunksUseCase
 from app.domain.entities import RetrievedChunk
-from app.domain.ports import LLMPort
+from app.domain.ports import LLMPort, LLMTruncatedError
+
+# Three distinct ways generate()'s raw output can be unusable, instead of
+# all three collapsing into one generic "citations_valid=False": each has
+# a different cause and a different fix (raise LLM_MAX_TOKENS vs. a prompt
+# problem vs. the model dropping the ball entirely).
+AnswerFailure = Literal["truncated", "empty", "malformed"]
 
 DEFAULT_MIN_SIMILARITY = 0.57
 
@@ -107,6 +141,14 @@ class AnswerResult:
     # the LLM's response didn't parse (see MalformedAnswerResponseError) --
     # distinct from AnswerCoverage.NONE, which *is* a value the model chose.
     coverage: AnswerCoverage | None = None
+    # Which of the three ways generate()'s raw output was unusable, if any:
+    # "truncated" (LLMTruncatedError -- hit max_tokens before finishing),
+    # "empty" (generate() returned no text at all, e.g. the whole budget
+    # went to a non-"text" block), or "malformed" (non-empty text that
+    # still isn't the expected JSON shape). None for every other case,
+    # including a successful parse with invalid citation ids -- that's a
+    # citation-integrity problem, not a response-shape one.
+    failure: AnswerFailure | None = None
 
 
 class AnswerQuestionUseCase:
@@ -120,6 +162,14 @@ class AnswerQuestionUseCase:
         self._llm = llm
         self._min_similarity = min_similarity
 
+    @property
+    def embedding_model_name(self) -> str:
+        return self._retrieve.model_name
+
+    @property
+    def llm_model_name(self) -> str:
+        return self._llm.model_name
+
     def execute(self, question: str, top_k: int = 5) -> AnswerResult:
         chunks = self._retrieve.execute(question, top_k=top_k)
 
@@ -131,7 +181,26 @@ class AnswerQuestionUseCase:
             )
 
         prompt = build_answer_prompt(question, chunks)
-        raw = self._llm.generate(prompt.system, prompt.user)
+
+        try:
+            raw = self._llm.generate(prompt.system, prompt.user)
+        except LLMTruncatedError as exc:
+            # exc.partial_text is whatever text came out before the budget
+            # ran out -- possibly "" if it was all spent on a non-"text"
+            # block. Either way it's not a usable answer: never pass it
+            # through parse_answer_response, which would just report it as
+            # "malformed" and hide the real cause (raise LLM_MAX_TOKENS).
+            return AnswerResult(
+                answer=exc.partial_text,
+                chunks=chunks,
+                citations_valid=False,
+                failure="truncated",
+            )
+
+        if not raw.strip():
+            return AnswerResult(
+                answer="", chunks=chunks, citations_valid=False, failure="empty"
+            )
 
         try:
             parsed = parse_answer_response(raw)
@@ -139,7 +208,28 @@ class AnswerQuestionUseCase:
             # Surface the model's raw text as the answer, but never claim
             # citations_valid=True for a response that didn't even have a
             # "cited" field to check -- there's nothing to validate against.
-            return AnswerResult(answer=raw, chunks=chunks, citations_valid=False)
+            return AnswerResult(
+                answer=raw, chunks=chunks, citations_valid=False, failure="malformed"
+            )
+
+        if parsed.coverage is AnswerCoverage.NONE and parsed.cited:
+            # coverage="none" means the model judged that nothing in the
+            # retrieved context answers the question -- build_answer_prompt
+            # rule 3 says "cited" must then be empty. A non-empty "cited"
+            # alongside "none" isn't a partial answer in disguise (that's
+            # what coverage="partial" is for): it's the model violating
+            # its own contract. Never rendered as if the refusal were
+            # still backed by sources -- citations_valid is forced False
+            # and every cited id is reported invalid, even ones that would
+            # otherwise be in range, instead of silently dropping "cited"
+            # and hiding that this happened.
+            return AnswerResult(
+                answer=parsed.answer,
+                chunks=chunks,
+                citations_valid=False,
+                invalid_citations=list(parsed.cited),
+                coverage=parsed.coverage,
+            )
 
         validation = validate_citations(parsed.cited, chunks)
         cited_chunks = [

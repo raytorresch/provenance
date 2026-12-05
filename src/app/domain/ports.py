@@ -51,11 +51,32 @@ class SaveDocumentPort(Protocol):
     ) -> SaveOutcome: ...
 
 
+class LLMTruncatedError(RuntimeError):
+    """Una implementación de LLMPort.generate() debe lanzar esto cuando el
+    proveedor corta la respuesta antes de llegar a un final natural --
+    porque se agotó el presupuesto de max_tokens, no porque el modelo haya
+    terminado. Lleva el texto parcial recibido (partial_text) y cuántos
+    tokens de salida costó (output_tokens), para que quien llama pueda
+    decidir qué hacer (mostrar lo parcial, reintentar con más presupuesto,
+    ambas) en vez de que una respuesta truncada caiga en silencio como
+    "vacía" o "mal formada" -- son fallos distintos con causas distintas."""
+
+    def __init__(self, partial_text: str, output_tokens: int) -> None:
+        super().__init__(
+            f"LLM response was truncated at max_tokens (output_tokens={output_tokens})"
+        )
+        self.partial_text = partial_text
+        self.output_tokens = output_tokens
+
+
 class LLMPort(Protocol):
     """Puerto de salida para generar respuestas en lenguaje natural sin
     acoplarse a un proveedor concreto (Anthropic/OpenAI/local). El prompt ya
     llega construido (ver app.application.answer_prompt): este puerto solo
-    envía system/user al modelo y devuelve el texto generado."""
+    envía system/user al modelo y devuelve el texto generado.
+
+    Puede lanzar LLMTruncatedError -- ver esa clase -- en vez de devolver
+    texto cortado o vacío sin avisar."""
 
     @property
     def model_name(self) -> str: ...

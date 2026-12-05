@@ -1,16 +1,19 @@
 """Shared question-set loading and scoring for the CLI scripts under
 scripts/.
 
-Both retrieve.py (ad-hoc lookups, now with an optional score line per
-question) and retrieval_eval.py (scored runs with recall@k/MRR and a CSV)
-read the same eval/questions.json format and score a question's retrieved
-chunks against its expected_adr_codes the same way; this is the one place
-that knows both, so the two scripts can't drift apart on either.
+retrieve.py (ad-hoc lookups, with an optional score line per question),
+retrieval_eval.py (scored retrieval runs with recall@k/MRR and a CSV) and
+answer.py (full RAG runs, with a per-question consistency summary and a
+CSV) all read the same eval/questions.json format and, where applicable,
+score a question's retrieved chunks against its expected_adr_codes the
+same way; this is the one place that knows both, so the scripts can't
+drift apart on either.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -25,6 +28,15 @@ class EvalQuestion:
     type: str
     language: str
     expected_adr_codes: list[str]
+    # Free-text context on a question that looks like it should be
+    # answerable/unanswerable one way but is genuinely ambiguous given how
+    # the ADRs overlap (e.g. two ADRs cover adjacent parts of the same
+    # mechanism, or one ADR's *planned* migration note technically touches
+    # a question meant to have no real answer). Documents a known, real
+    # ambiguity in the domain so a near-miss or an unexpected-but-defensible
+    # answer isn't misread as a retrieval or prompt bug. "" when there's
+    # nothing to flag.
+    notes: str = ""
 
 
 def load_questions(path: Path) -> list[EvalQuestion]:
@@ -35,9 +47,17 @@ def load_questions(path: Path) -> list[EvalQuestion]:
             item["type"],
             item["language"],
             list(item["expected_adr_codes"]),
+            item.get("notes", ""),
         )
         for item in raw
     ]
+
+
+def sanitize_for_filename(value: str) -> str:
+    """Shared by retrieval_eval.py and answer.py so their result CSVs,
+    named after the exact config that produced them, sanitize that name
+    the same way."""
+    return re.sub(r"[^A-Za-z0-9]+", "_", value).strip("_")
 
 
 class _HasAdrCode(Protocol):
