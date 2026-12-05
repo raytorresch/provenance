@@ -66,7 +66,25 @@ def test_generate_returns_the_concatenated_text_of_text_blocks() -> None:
 
     result = llm.generate(system_prompt="be terse", user_prompt="2+2?")
 
-    assert result == "4"
+    assert result.text == "4"
+
+
+def test_generate_returns_output_tokens_from_usage() -> None:
+    class _MessagesResource:
+        @staticmethod
+        def create(**kwargs: object) -> _FakeMessage:
+            return _FakeMessage(
+                content=[_FakeTextBlock(text="4")], usage=_FakeUsage(output_tokens=7)
+            )
+
+    class _Client:
+        messages = _MessagesResource()
+
+    llm = AnthropicLLM(_Client(), model_name="fake-model", max_tokens=512)
+
+    result = llm.generate(system_prompt="be terse", user_prompt="2+2?")
+
+    assert result.output_tokens == 7
 
 
 def test_generate_ignores_non_text_blocks() -> None:
@@ -91,7 +109,7 @@ def test_generate_ignores_non_text_blocks() -> None:
 
     result = llm.generate(system_prompt="sys", user_prompt="q")
 
-    assert result == "real answer"
+    assert result.text == "real answer"
 
 
 def test_model_name_property_exposes_the_configured_model() -> None:
@@ -185,4 +203,4 @@ def test_generate_does_not_raise_when_stop_reason_is_end_turn() -> None:
 
     result = llm.generate(system_prompt="sys", user_prompt="q")
 
-    assert result == "a complete answer"
+    assert result.text == "a complete answer"

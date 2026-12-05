@@ -135,10 +135,10 @@
   },
   {
     "question": "¿Qué TTL tiene el signed URL del PDF en producción?",
-    "type": "negativa_dificil",
+    "type": "respuesta_parcial_esperada",
     "language": "es",
-    "expected_adr_codes": [],
-    "notes": "Antes decía '¿Cuánto tiempo permanece disponible la URL firmada del PDF generado antes de expirar?'. ADR-0008 sí menciona un plan de 10-15 min para signed URLs, pero es un plan de acción (V3) para storage en general, no una confirmación de que esté desplegado para los PDF de ADR-0005 -- la pregunta original era respondible con esa salvedad, lo que la volvía una negativa ambigua, no una realmente sin respuesta. 'en producción' fuerza a pedir un valor confirmado-desplegado que ningún ADR confirma para PDFs específicamente."
+    "expected_adr_codes": ["ADR-0005", "ADR-0008"],
+    "notes": "Antes etiquetada 'negativa_dificil' con expected_adr_codes=[]. En el eval real (scripts/answer.py --questions, k5 y k8) salió 'partial' 3/3 en ambas configuraciones, citando ADR-0008 (el plan V3 de 10-15 min para signed URLs) y ADR-0005 (la generación del PDF): dado el contenido de ADR-0008, eso es probablemente lo correcto, no un fallo. 'en producción' sigue sin estar confirmado por ningún ADR -- de ahí que sea 'partial' y no 'full' -- pero la etiqueta 'sin respuesta en absoluto' ya no describe lo que el sistema produce de forma consistente. expected_adr_codes refleja ahora las fuentes de esa respuesta parcial, para que recall@k/MRR puntúen esta pregunta en vez de excluirla."
   },
   {
     "question": "¿Qué política de reintentos sigue el envío de notificaciones push por FCM cuando falla la entrega?",

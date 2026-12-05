@@ -24,7 +24,7 @@ import logging
 from anthropic import Anthropic
 
 from app.core.config import Settings
-from app.domain.ports import LLMTruncatedError
+from app.domain.ports import LLMResponse, LLMTruncatedError
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +53,7 @@ class AnthropicLLM:
     def model_name(self) -> str:
         return self._model_name
 
-    def generate(self, system_prompt: str, user_prompt: str) -> str:
+    def generate(self, system_prompt: str, user_prompt: str) -> LLMResponse:
         response = self._client.messages.create(
             model=self._model_name,
             max_tokens=self._max_tokens,
@@ -83,4 +83,4 @@ class AnthropicLLM:
                 partial_text=text, output_tokens=response.usage.output_tokens
             )
 
-        return text
+        return LLMResponse(text=text, output_tokens=response.usage.output_tokens)

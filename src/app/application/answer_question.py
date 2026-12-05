@@ -19,10 +19,17 @@ coverage stays None since there's no parsed judgment to report either.
 A response can also parse perfectly and still break the prompt's own
 contract: coverage="none" ("nothing in the context answers this") with a
 non-empty "cited" (observed in practice -- a "No lo sé" that still listed
-sources). That's not a partial answer that forgot to say "partial"; it's
-caught explicitly before the normal citation check and forced to
-citations_valid=False with every cited id reported invalid, rather than
-rendering a refusal as if it were backed by sources.
+sources; build_answer_prompt rule 3 says "cited" must be empty in that
+case). This is flagged separately as AnswerResult.contract_violation,
+not folded into citations_valid/invalid_citations: those two are
+specifically about reference integrity (does an id correspond to a real
+retrieved chunk at all -- a hallucinated reference), and in practice
+every contract-violation case observed so far cites an id that *is* in
+range -- the model pointing at the fragment it read while explaining
+what doesn't cover the question, not inventing one. Measured on a real
+eval run: 0 out-of-range ids across every contract-violation row.
+Forcing citations_valid=False for all of them would misreport a
+"the model explained itself" case as a reference-integrity failure.
 
 Before any of that parsing happens, generate()'s raw output can already be
 unusable in three different ways, each with a different cause -- collapsing
@@ -42,6 +49,13 @@ happened and so which fix applies (see AnswerResult.failure):
 - "malformed": non-empty text that still isn't the {"answer", "cited",
   "coverage"} JSON shape (see MalformedAnswerResponseError) -- a prompt or
   model-compliance problem, not a budget one.
+
+AnswerResult.output_tokens is carried through from LLMResponse (or
+LLMTruncatedError, on the "truncated" path) on every branch that actually
+reached generate() -- real per-call cost data, useful for comparing how
+many tokens different question types need, unlike the provider's raw
+stop_reason (see app.domain.ports.LLMResponse for why that one isn't
+exposed here).
 
 "coverage" is the partial-answer policy: a question whose context only
 partly answers it no longer has to collapse into either a full answer that
@@ -127,6 +141,13 @@ class AnswerResult:
     # The ids from "cited" that don't correspond to any retrieved chunk.
     # Always empty when citations_valid is True.
     invalid_citations: list[int] = field(default_factory=list)
+    # The raw "cited" list exactly as the model returned it, valid and
+    # invalid ids alike, in its original order -- unlike cited_chunks
+    # (resolved, valid-only) or invalid_citations (invalid-only), this is
+    # literally what the model said it cited, with nothing dropped or
+    # resolved away. Empty whenever there was no parsed "cited" to report:
+    # layer 1, or any of the three generate()-output failure modes.
+    cited_ids: list[int] = field(default_factory=list)
     # The retrieved chunks the LLM actually cited, resolved from the valid
     # ids in "cited" (invalid ones are skipped, not index-error'd), in
     # citation order -- for a caller (a UI) to link straight to a source
@@ -141,6 +162,15 @@ class AnswerResult:
     # the LLM's response didn't parse (see MalformedAnswerResponseError) --
     # distinct from AnswerCoverage.NONE, which *is* a value the model chose.
     coverage: AnswerCoverage | None = None
+    # True when coverage is AnswerCoverage.NONE but "cited" was non-empty --
+    # the model breaking build_answer_prompt rule 3 ("cited" must be empty
+    # when coverage="none"). Orthogonal to citations_valid: this flags *that*
+    # the model mixed a refusal with a citation, not *whether* the id it
+    # cited is real -- a contract violation can have citations_valid=True
+    # (the common case: a real, in-range fragment cited while explaining the
+    # refusal) just as easily as False (an id that's both out of range and
+    # alongside a "none" the model shouldn't have cited at all).
+    contract_violation: bool = False
     # Which of the three ways generate()'s raw output was unusable, if any:
     # "truncated" (LLMTruncatedError -- hit max_tokens before finishing),
     # "empty" (generate() returned no text at all, e.g. the whole budget
@@ -149,6 +179,12 @@ class AnswerResult:
     # including a successful parse with invalid citation ids -- that's a
     # citation-integrity problem, not a response-shape one.
     failure: AnswerFailure | None = None
+    # How many output tokens this call cost, straight from LLMResponse /
+    # LLMTruncatedError (see app.domain.ports) -- real per-call data,
+    # unlike a raw provider stop_reason (nearly constant: "end_turn"
+    # unless LLMTruncatedError already fired). None only when the LLM was
+    # never called at all (below_similarity_threshold).
+    output_tokens: int | None = None
 
 
 class AnswerQuestionUseCase:
@@ -183,7 +219,7 @@ class AnswerQuestionUseCase:
         prompt = build_answer_prompt(question, chunks)
 
         try:
-            raw = self._llm.generate(prompt.system, prompt.user)
+            llm_response = self._llm.generate(prompt.system, prompt.user)
         except LLMTruncatedError as exc:
             # exc.partial_text is whatever text came out before the budget
             # ran out -- possibly "" if it was all spent on a non-"text"
@@ -195,11 +231,17 @@ class AnswerQuestionUseCase:
                 chunks=chunks,
                 citations_valid=False,
                 failure="truncated",
+                output_tokens=exc.output_tokens,
             )
 
+        raw = llm_response.text
         if not raw.strip():
             return AnswerResult(
-                answer="", chunks=chunks, citations_valid=False, failure="empty"
+                answer="",
+                chunks=chunks,
+                citations_valid=False,
+                failure="empty",
+                output_tokens=llm_response.output_tokens,
             )
 
         try:
@@ -209,27 +251,23 @@ class AnswerQuestionUseCase:
             # citations_valid=True for a response that didn't even have a
             # "cited" field to check -- there's nothing to validate against.
             return AnswerResult(
-                answer=raw, chunks=chunks, citations_valid=False, failure="malformed"
-            )
-
-        if parsed.coverage is AnswerCoverage.NONE and parsed.cited:
-            # coverage="none" means the model judged that nothing in the
-            # retrieved context answers the question -- build_answer_prompt
-            # rule 3 says "cited" must then be empty. A non-empty "cited"
-            # alongside "none" isn't a partial answer in disguise (that's
-            # what coverage="partial" is for): it's the model violating
-            # its own contract. Never rendered as if the refusal were
-            # still backed by sources -- citations_valid is forced False
-            # and every cited id is reported invalid, even ones that would
-            # otherwise be in range, instead of silently dropping "cited"
-            # and hiding that this happened.
-            return AnswerResult(
-                answer=parsed.answer,
+                answer=raw,
                 chunks=chunks,
                 citations_valid=False,
-                invalid_citations=list(parsed.cited),
-                coverage=parsed.coverage,
+                failure="malformed",
+                output_tokens=llm_response.output_tokens,
             )
+
+        # coverage="none" means the model judged that nothing in the
+        # retrieved context answers the question -- build_answer_prompt
+        # rule 3 says "cited" must then be empty. A non-empty "cited"
+        # alongside "none" is flagged as contract_violation, but it is
+        # NOT automatically a reference-integrity problem: citations_valid
+        # below is still the real range check against `chunks`, run the
+        # same way regardless of coverage. The two are independent signals.
+        contract_violation = parsed.coverage is AnswerCoverage.NONE and bool(
+            parsed.cited
+        )
 
         validation = validate_citations(parsed.cited, chunks)
         cited_chunks = [
@@ -243,5 +281,8 @@ class AnswerQuestionUseCase:
             citations_valid=validation.valid,
             invalid_citations=validation.invalid_citations,
             cited_chunks=cited_chunks,
+            cited_ids=list(parsed.cited),
             coverage=parsed.coverage,
+            contract_violation=contract_violation,
+            output_tokens=llm_response.output_tokens,
         )

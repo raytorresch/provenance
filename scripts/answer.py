@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import logging
 from collections import Counter
 from pathlib import Path
 
@@ -37,14 +38,17 @@ _RESULTS_FIELDNAMES = [
     "expected_adr_codes",
     "notes",
     "run",
+    "answer",
     "layer",
     "refused",
     "coverage",
     "cited_adrs",
+    "cited_ids",
     "citations_valid",
+    "contract_violation",
     "failure",
     "answer_language_ok",
-    "stop_reason",
+    "output_tokens",
 ]
 
 # Cheap heuristic, not a real language detector: in this project's answers,
@@ -75,17 +79,20 @@ def _cited_adrs(result: AnswerResult) -> str:
     return "+".join(seen) if seen else "none"
 
 
-def _stop_reason(result: AnswerResult) -> str:
-    """Derived, not the literal value Anthropic's SDK reports -- LLMPort
-    and AnswerResult intentionally don't leak that (a different provider
-    wouldn't share Anthropic's exact vocabulary for it). The only
-    distinction this adapter's contract actually surfaces is "did
-    generate() hit its max_tokens budget", which is already
-    failure="truncated"; every other completion is reported as the
-    adapter's normal stop ("end_turn" for Anthropic)."""
-    if result.below_similarity_threshold:
-        return "n/a"
-    return "max_tokens" if result.failure == "truncated" else "end_turn"
+def _enable_llm_debug_logging() -> None:
+    """Turns on just AnthropicLLM's own debug line (stop_reason,
+    output_tokens, content block types -- see
+    app.adapters.outbound.llm.anthropic_llm.generate) for --verbose.
+
+    Deliberately not logging.basicConfig(level=logging.DEBUG): that would
+    also enable the anthropic/httpx SDK's own request/response debug
+    logging, which dumps the full prompt and response body on every call
+    and buries the one line --verbose exists to show."""
+    logger = logging.getLogger("app.adapters.outbound.llm.anthropic_llm")
+    logger.setLevel(logging.DEBUG)
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    logger.addHandler(handler)
 
 
 def _result_row(
@@ -98,14 +105,17 @@ def _result_row(
         "expected_adr_codes": "+".join(eval_question.expected_adr_codes) or "none",
         "notes": eval_question.notes,
         "run": run,
+        "answer": result.answer,
         "layer": "1" if result.below_similarity_threshold else "2",
         "refused": _is_refused(result),
         "coverage": result.coverage.value if result.coverage is not None else "n/a",
         "cited_adrs": _cited_adrs(result),
+        "cited_ids": "+".join(str(i) for i in result.cited_ids) or "none",
         "citations_valid": result.citations_valid,
+        "contract_violation": result.contract_violation,
         "failure": result.failure or "none",
         "answer_language_ok": _answer_language_ok(result.answer, eval_question.language),
-        "stop_reason": _stop_reason(result),
+        "output_tokens": result.output_tokens if result.output_tokens is not None else "n/a",
     }
 
 
@@ -144,14 +154,17 @@ def _print_chunks(header: str, chunks: list[RetrievedChunk]) -> None:
 
 
 def print_answer(result: AnswerResult) -> None:
-    """"Sources" means "the chunks the answer actually cites", never "the
-    chunks retrieval happened to return" -- printing all `result.chunks`
-    under that header would make an unsupported or refused answer look
-    backed by sources it never used. Chunks that were merely retrieved
-    (layer 1 never reaching the LLM, or the LLM citing nothing, including
-    a coverage="none" response that cited something anyway -- see
-    app.application.answer_question's contract-violation handling) get
-    their own, differently labeled section instead.
+    """"Sources" means "the chunks a real answer actually cites", never
+    "the chunks retrieval happened to return" or "whatever a refusal
+    happened to cite" -- printing either of those under that header would
+    make an unsupported or refused answer look backed by sources it
+    doesn't have. Chunks that were merely retrieved (layer 1 never
+    reaching the LLM, or the LLM citing nothing) get their own,
+    differently labeled section; a contract_violation (coverage="none"
+    with non-empty "cited" -- see app.application.answer_question) gets
+    its own label too, since citing a real, in-range fragment while
+    explaining a refusal is informative, not a citation-integrity bug
+    (that's citations_valid, checked and reported independently below).
 
     The three AnswerResult.failure modes (truncated/empty/malformed) are
     reported with distinct messages, not one generic "invalid ids (or...)"
@@ -190,7 +203,21 @@ def print_answer(result: AnswerResult) -> None:
     if result.coverage is AnswerCoverage.PARTIAL:
         print("(partial answer: the retrieved context only covered part of the question)")
 
-    if result.cited_chunks:
+    if result.contract_violation:
+        print(
+            '(contract violation: coverage="none" but the model still cited '
+            "fragment(s) below -- not necessarily a hallucinated reference, "
+            "see citations_valid/WARNING above for that; build_answer_prompt "
+            'rule 3 says "cited" should have been empty here)'
+        )
+
+    if result.contract_violation and result.cited_chunks:
+        # cited_chunks can still be empty here if every cited id was also
+        # out of range -- citations_valid/the WARNING above already
+        # covers that case, so it falls through to the plain "nothing
+        # valid was cited" branch below instead of an empty list here.
+        _print_chunks("Fragmentos citados en el rechazo:", result.cited_chunks)
+    elif result.cited_chunks:
         _print_chunks("Sources:", result.cited_chunks)
     else:
         _print_chunks(
@@ -217,13 +244,24 @@ def print_consistency_summary(
     dump repeated `repeat` times -- with repeat=3 across 27 questions
     that's 81 full answers, unreadable as a terminal transcript. The CSV
     (see save_results_table) still has every individual run if one needs
-    inspecting."""
+    inspecting.
+
+    refused/coverage/citations_valid/answer_language_ok are computed only
+    over rows with failure == "none" (ok_rows below). A run that
+    truncated, came back empty, or didn't parse never produced a real
+    judgment about the question -- its "refused" is just a byproduct of
+    _is_refused's definition (False, since below_similarity_threshold is
+    False and coverage is None, not AnswerCoverage.NONE), not evidence it
+    answered. Folding that into the refusal rate would make a
+    negativa_dificil question that happened to truncate 1 of 3 times read
+    as "didn't refuse" on that run, i.e. as a hallucination, when it
+    actually just crashed. Failures get their own count instead."""
     n = len(rows)
-    refused_n = sum(1 for row in rows if row["refused"])
-    valid_n = sum(1 for row in rows if row["citations_valid"])
-    lang_ok_n = sum(1 for row in rows if row["answer_language_ok"])
-    coverage_counts = dict(Counter(row["coverage"] for row in rows))
-    failure_counts = dict(Counter(row["failure"] for row in rows))
+    ok_rows = [row for row in rows if row["failure"] == "none"]
+    n_ok = len(ok_rows)
+    failure_counts = dict(
+        Counter(row["failure"] for row in rows if row["failure"] != "none")
+    )
     expected = "+".join(eval_question.expected_adr_codes) or "none"
 
     print(
@@ -232,9 +270,21 @@ def print_consistency_summary(
     )
     if eval_question.notes:
         print(f"  note: {eval_question.notes}")
+    if failure_counts:
+        print(f"  failures {failure_counts} (excluded from rates below, {n_ok}/{n} runs usable)")
+    if not ok_rows:
+        print("  all runs failed -- no usable result to report rates on")
+        return
+
+    refused_n = sum(1 for row in ok_rows if row["refused"])
+    valid_n = sum(1 for row in ok_rows if row["citations_valid"])
+    lang_ok_n = sum(1 for row in ok_rows if row["answer_language_ok"])
+    contract_violation_n = sum(1 for row in ok_rows if row["contract_violation"])
+    coverage_counts = dict(Counter(row["coverage"] for row in ok_rows))
     print(
-        f"  refused {refused_n}/{n} | coverage {coverage_counts} | "
-        f"citations_valid {valid_n}/{n} | lang_ok {lang_ok_n}/{n} | failure {failure_counts}"
+        f"  refused {refused_n}/{n_ok} | coverage {coverage_counts} | "
+        f"citations_valid {valid_n}/{n_ok} | lang_ok {lang_ok_n}/{n_ok} | "
+        f"contract_violation {contract_violation_n}/{n_ok}"
     )
 
 
@@ -319,10 +369,23 @@ def main() -> None:
             "is provisional -- see app.application.answer_question."
         ),
     )
+    parser.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help=(
+            "Print stop_reason, output_tokens and content block types for "
+            "every LLM call -- see AnthropicLLM.generate. Useful for "
+            "diagnosing a truncated/empty answer (failure=truncated/empty)."
+        ),
+    )
     args = parser.parse_args()
 
     if (args.query is None) == (args.questions is None):
         parser.error("Provide exactly one of QUERY or --questions.")
+
+    if args.verbose:
+        _enable_llm_debug_logging()
 
     chunking = ChunkingConfig(
         max_chars=args.max_chars, contextual_header=args.contextual_header

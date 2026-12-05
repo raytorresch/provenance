@@ -9,7 +9,7 @@ from app.application.answer_question import (
 from app.application.answer_response import AnswerCoverage
 from app.application.retrieve import RetrieveChunksUseCase
 from app.domain.entities import RetrievedChunk
-from app.domain.ports import LLMTruncatedError
+from app.domain.ports import LLMResponse, LLMTruncatedError
 
 
 def _chunk(adr_code: str, similarity: float = 0.9) -> RetrievedChunk:
@@ -51,7 +51,8 @@ class _FakeChunkSearchRepository:
 class _FakeLLM:
     """Returns `raw` verbatim if given, else the JSON encoding of
     answer/cited/coverage -- the shape AnswerQuestionUseCase expects from a
-    real LLMPort."""
+    real LLMPort. output_tokens defaults to an arbitrary fixed value since
+    most tests don't care about it; tests that do pass their own."""
 
     def __init__(
         self,
@@ -59,19 +60,21 @@ class _FakeLLM:
         cited: list[int] | None = None,
         coverage: str = "full",
         raw: str | None = None,
+        output_tokens: int = 42,
     ) -> None:
         self._raw = raw if raw is not None else json.dumps(
             {"answer": answer, "cited": cited or [], "coverage": coverage}
         )
+        self._output_tokens = output_tokens
         self.received_prompts: list[tuple[str, str]] = []
 
     @property
     def model_name(self) -> str:
         return "fake-llm"
 
-    def generate(self, system_prompt: str, user_prompt: str) -> str:
+    def generate(self, system_prompt: str, user_prompt: str) -> LLMResponse:
         self.received_prompts.append((system_prompt, user_prompt))
-        return self._raw
+        return LLMResponse(text=self._raw, output_tokens=self._output_tokens)
 
 
 def _make_use_case(
@@ -179,6 +182,7 @@ def test_execute_marks_citations_valid_when_every_cited_id_was_retrieved() -> No
     assert result.citations_valid is True
     assert result.invalid_citations == []
     assert result.cited_chunks == chunks
+    assert result.cited_ids == [1, 2]
 
 
 def test_execute_marks_citations_invalid_for_an_id_outside_the_retrieved_range() -> (
@@ -194,6 +198,9 @@ def test_execute_marks_citations_invalid_for_an_id_outside_the_retrieved_range()
     assert result.invalid_citations == [3]
     # The valid id is still resolved even though another one was invalid.
     assert result.cited_chunks == [chunks[0]]
+    # cited_ids keeps the invalid id too -- it's the raw "cited" the model
+    # returned, not filtered down like cited_chunks or invalid_citations.
+    assert result.cited_ids == [1, 3]
 
 
 def test_execute_treats_an_empty_cited_list_as_valid() -> None:
@@ -246,7 +253,7 @@ def test_execute_reports_truncated_failure_without_calling_the_parser() -> None:
         def model_name(self) -> str:
             return "fake-llm"
 
-        def generate(self, system_prompt: str, user_prompt: str) -> str:
+        def generate(self, system_prompt: str, user_prompt: str) -> LLMResponse:
             raise LLMTruncatedError(
                 partial_text='{"answer": "el contexto de ADR-', output_tokens=1024
             )
@@ -329,9 +336,14 @@ def test_execute_reports_none_coverage_from_the_llms_own_no_se() -> None:
 # --- coverage=none/cited contract violation ---------------------------------
 
 
-def test_execute_treats_non_empty_cited_with_none_coverage_as_a_contract_violation() -> (
+def test_execute_flags_contract_violation_but_not_citations_valid_for_an_in_range_id() -> (
     None
 ):
+    """The common real case: the model cites the fragment it actually read
+    while explaining a refusal. That id is real (in range), so this is NOT
+    a reference-integrity problem -- citations_valid stays True. Measured
+    on a real eval run: every observed contract-violation row cited an
+    in-range id, 0 hallucinated references among them."""
     chunks = [_chunk("ADR-0001")]
     llm = _FakeLLM(answer="No lo sé.", cited=[1], coverage="none")
     use_case = _make_use_case(chunks, llm)
@@ -339,15 +351,32 @@ def test_execute_treats_non_empty_cited_with_none_coverage_as_a_contract_violati
     result = use_case.execute("query")
 
     assert result.coverage == AnswerCoverage.NONE
+    assert result.contract_violation is True
+    assert result.citations_valid is True
+    assert result.invalid_citations == []
+    assert result.cited_chunks == [chunks[0]]
+    assert result.cited_ids == [1]
+
+
+def test_execute_flags_both_contract_violation_and_invalid_citations_for_an_out_of_range_id() -> (
+    None
+):
+    """The two flags are independent: an out-of-range id alongside
+    coverage="none" is both a contract violation (shouldn't have cited at
+    all) and a genuine reference-integrity problem (the id doesn't exist)."""
+    chunks = [_chunk("ADR-0001")]
+    llm = _FakeLLM(answer="No lo sé.", cited=[3], coverage="none")
+    use_case = _make_use_case(chunks, llm)
+
+    result = use_case.execute("query")
+
+    assert result.contract_violation is True
     assert result.citations_valid is False
-    assert result.invalid_citations == [1]
-    # Never rendered as if the refusal were backed by sources.
+    assert result.invalid_citations == [3]
     assert result.cited_chunks == []
 
 
-def test_execute_still_validates_citations_normally_when_coverage_is_not_none() -> (
-    None
-):
+def test_execute_does_not_flag_contract_violation_when_coverage_is_not_none() -> None:
     """The contract-violation check is specific to coverage=none -- a
     citation that's merely out of range on a full/partial answer still
     goes through the ordinary validate_citations path, unaffected."""
@@ -357,6 +386,7 @@ def test_execute_still_validates_citations_normally_when_coverage_is_not_none() 
 
     result = use_case.execute("query")
 
+    assert result.contract_violation is False
     assert result.citations_valid is False
     assert result.invalid_citations == [3]
     assert result.cited_chunks == [chunks[0]]

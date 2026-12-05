@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
@@ -69,11 +70,26 @@ class LLMTruncatedError(RuntimeError):
         self.output_tokens = output_tokens
 
 
+@dataclass(frozen=True)
+class LLMResponse:
+    """Lo que devuelve una llamada exitosa a LLMPort.generate(): el texto
+    generado más cuántos tokens de salida costó. output_tokens es un dato
+    real por llamada (lo reporta el propio proveedor), a diferencia de un
+    stop_reason crudo -- ese es casi constante en la práctica (end_turn,
+    salvo que LLMTruncatedError ya haya cortado el flujo) y no dice nada
+    que output_tokens no diga mejor: cuánto le costó a esta pregunta en
+    particular, comparable entre preguntas y entre configuraciones."""
+
+    text: str
+    output_tokens: int
+
+
 class LLMPort(Protocol):
     """Puerto de salida para generar respuestas en lenguaje natural sin
     acoplarse a un proveedor concreto (Anthropic/OpenAI/local). El prompt ya
     llega construido (ver app.application.answer_prompt): este puerto solo
-    envía system/user al modelo y devuelve el texto generado.
+    envía system/user al modelo y devuelve el texto generado junto con
+    cuántos tokens de salida costó (ver LLMResponse).
 
     Puede lanzar LLMTruncatedError -- ver esa clase -- en vez de devolver
     texto cortado o vacío sin avisar."""
@@ -81,4 +97,4 @@ class LLMPort(Protocol):
     @property
     def model_name(self) -> str: ...
 
-    def generate(self, system_prompt: str, user_prompt: str) -> str: ...
+    def generate(self, system_prompt: str, user_prompt: str) -> LLMResponse: ...
