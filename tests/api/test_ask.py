@@ -6,7 +6,7 @@ from app.adapters.inbound.api.v1.routes.ask import get_answer_question_use_case
 from app.application.answer_question import AnswerResult
 from app.application.answer_response import AnswerCoverage
 from app.domain.entities import RetrievedChunk
-from app.main import app
+from app.main import create_app
 
 
 def _chunk(adr_code: str, similarity: float = 0.8) -> RetrievedChunk:
@@ -34,12 +34,13 @@ class _FakeUseCase:
 
 
 def _client_with(fake_use_case: _FakeUseCase) -> TestClient:
+    """Builds a fresh app per test via create_app() -- see app.main for why
+    there's no module-level `app` to import directly -- so each test's
+    dependency_overrides are isolated by construction, with no shared
+    global state to reset between tests."""
+    app = create_app()
     app.dependency_overrides[get_answer_question_use_case] = lambda: fake_use_case
     return TestClient(app)
-
-
-def teardown_function() -> None:
-    app.dependency_overrides.clear()
 
 
 def test_ask_returns_200_with_answer_coverage_and_cited_chunks() -> None:

@@ -18,8 +18,8 @@ class AskRequest(BaseModel):
     # single request can carry, without requiring every real question seen
     # so far to fit much tighter than that.
     top_k: int = Field(
-        5,
-        ge=5,
+        8,
+        ge=8,
         le=10,
         description="How many chunks to retrieve before answering.",
     )
