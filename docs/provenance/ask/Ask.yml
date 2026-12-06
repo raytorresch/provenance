@@ -1,0 +1,107 @@
+info:
+  name: Ask
+  type: http
+  seq: 1
+  tags:
+    - ask
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/ask"
+  body:
+    type: json
+    data: |-
+      {
+        "question": "",
+        "top_k": 0
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+examples:
+  - name: 200 Response
+    description: Successful Response
+    request:
+      url: "{{baseUrl}}/api/v1/ask"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "question": "",
+            "top_k": 0
+          }
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "answer": "",
+            "below_similarity_threshold": false,
+            "coverage": "full",
+            "cited_chunks": [
+              {
+                "adr_code": "",
+                "heading_path": "",
+                "similarity": 0
+              }
+            ],
+            "failure": "truncated"
+          }
+  - name: 422 Response
+    description: Validation Error
+    request:
+      url: "{{baseUrl}}/api/v1/ask"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "question": "",
+            "top_k": 0
+          }
+    response:
+      status: 422
+      statusText: Unprocessable Entity
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "detail": [
+              {
+                "loc": [],
+                "msg": "",
+                "type": "",
+                "input": "",
+                "ctx": {}
+              }
+            ]
+          }
+
+docs: |-
+  Always a 200, even when AnswerResult reports below_similarity_threshold
+  or a failure (truncated/empty/malformed, see app.application.answer_question):
+  the HTTP request itself succeeded -- the use case ran and returned one
+  of its documented, already-modeled outcomes, not a transport error. A
+  5xx is reserved for what FastAPI's default exception handling already
+  produces when execute() raises something unexpected instead (e.g. the
+  LLM provider or the database is actually unreachable).
+
+  Defined as a plain `def`, not `async def`: execute() is a blocking call
+  (sync SQLAlchemy session, sync Anthropic client) -- FastAPI runs a sync
+  path operation function in a worker thread instead of blocking the
+  event loop on it.

@@ -1,0 +1,31 @@
+opencollection: 1.0.0
+
+info:
+  name: provenance-API
+  version: "1"
+config:
+  proxy:
+    inherit: true
+    config:
+      protocol: http
+      hostname: ""
+      port: ""
+      auth:
+        username: ""
+        password: ""
+      bypassProxy: ""
+bundled: false
+extensions:
+  bruno:
+    ignore:
+      - node_modules
+      - .git
+    openapi:
+      - sourceUrl: http://localhost:8000/openapi.json
+        groupBy: tags
+        authPlacement: collection
+        requestNameSource: summary
+        lastSyncDate: 2026-12-06T00:12:30.213Z
+        specHash: 4baa87957826df326ca75f684e4ca29e
+        autoCheck: true
+        autoCheckInterval: 5
