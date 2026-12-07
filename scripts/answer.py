@@ -114,8 +114,12 @@ def _result_row(
         "citations_valid": result.citations_valid,
         "contract_violation": result.contract_violation,
         "failure": result.failure or "none",
-        "answer_language_ok": _answer_language_ok(result.answer, eval_question.language),
-        "output_tokens": result.output_tokens if result.output_tokens is not None else "n/a",
+        "answer_language_ok": _answer_language_ok(
+            result.answer, eval_question.language
+        ),
+        "output_tokens": result.output_tokens
+        if result.output_tokens is not None
+        else "n/a",
     }
 
 
@@ -170,7 +174,7 @@ def _print_cited_chunks(
 
 
 def print_answer(result: AnswerResult) -> None:
-    """"Sources" means "the chunks a real answer actually cites", never
+    """ "Sources" means "the chunks a real answer actually cites", never
     "the chunks retrieval happened to return" or "whatever a refusal
     happened to cite" -- printing either of those under that header would
     make an unsupported or refused answer look backed by sources it
@@ -189,7 +193,9 @@ def print_answer(result: AnswerResult) -> None:
     if result.below_similarity_threshold:
         print(result.answer)
         print("(layer 1: top-1 similarity below threshold, LLM was not called)")
-        _print_chunks("Fragmentos consultados (no citados, el LLM no los vio):", result.chunks)
+        _print_chunks(
+            "Fragmentos consultados (no citados, el LLM no los vio):", result.chunks
+        )
         return
 
     if result.failure == "truncated":
@@ -202,8 +208,10 @@ def print_answer(result: AnswerResult) -> None:
 
     if result.failure == "empty":
         print("ERROR: LLM returned no text content at all.")
-        print("-> check content block types (e.g. all-reasoning, no \"text\" block).")
-        _print_chunks("Fragmentos consultados (el LLM no devolvió texto):", result.chunks)
+        print('-> check content block types (e.g. all-reasoning, no "text" block).')
+        _print_chunks(
+            "Fragmentos consultados (el LLM no devolvió texto):", result.chunks
+        )
         return
 
     if result.failure == "malformed":
@@ -214,10 +222,14 @@ def print_answer(result: AnswerResult) -> None:
     print(result.answer)
 
     if not result.citations_valid:
-        print(f"WARNING: citation check failed -- invalid ids {result.invalid_citations}")
+        print(
+            f"WARNING: citation check failed -- invalid ids {result.invalid_citations}"
+        )
 
     if result.coverage is AnswerCoverage.PARTIAL:
-        print("(partial answer: the retrieved context only covered part of the question)")
+        print(
+            "(partial answer: the retrieved context only covered part of the question)"
+        )
 
     if result.contract_violation:
         print(
@@ -287,7 +299,9 @@ def print_consistency_summary(
     if eval_question.notes:
         print(f"  note: {eval_question.notes}")
     if failure_counts:
-        print(f"  failures {failure_counts} (excluded from rates below, {n_ok}/{n} runs usable)")
+        print(
+            f"  failures {failure_counts} (excluded from rates below, {n_ok}/{n} runs usable)"
+        )
     if not ok_rows:
         print("  all runs failed -- no usable result to report rates on")
         return
@@ -316,7 +330,11 @@ def run_question_set(
     all_rows: list[dict[str, object]] = []
     for index, eval_question in enumerate(questions, start=1):
         rows = [
-            _result_row(eval_question, run, use_case.execute(eval_question.question, top_k=top_k))
+            _result_row(
+                eval_question,
+                run,
+                use_case.execute(eval_question.question, top_k=top_k),
+            )
             for run in range(1, repeat + 1)
         ]
         print_consistency_summary(index, len(questions), eval_question, rows)
