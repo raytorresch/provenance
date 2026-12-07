@@ -181,7 +181,7 @@ def test_execute_marks_citations_valid_when_every_cited_id_was_retrieved() -> No
 
     assert result.citations_valid is True
     assert result.invalid_citations == []
-    assert result.cited_chunks == chunks
+    assert result.cited_chunks == [(1, chunks[0]), (2, chunks[1])]
     assert result.cited_ids == [1, 2]
 
 
@@ -196,8 +196,9 @@ def test_execute_marks_citations_invalid_for_an_id_outside_the_retrieved_range()
 
     assert result.citations_valid is False
     assert result.invalid_citations == [3]
-    # The valid id is still resolved even though another one was invalid.
-    assert result.cited_chunks == [chunks[0]]
+    # The valid id is still resolved, paired with its own id (1, not 3),
+    # even though another one was invalid.
+    assert result.cited_chunks == [(1, chunks[0])]
     # cited_ids keeps the invalid id too -- it's the raw "cited" the model
     # returned, not filtered down like cited_chunks or invalid_citations.
     assert result.cited_ids == [1, 3]
@@ -222,7 +223,25 @@ def test_execute_resolves_cited_chunks_in_citation_order() -> None:
 
     result = use_case.execute("query")
 
-    assert result.cited_chunks == [chunks[1], chunks[0]]
+    assert result.cited_chunks == [(2, chunks[1]), (1, chunks[0])]
+
+
+def test_execute_pairs_each_cited_chunk_with_its_own_id_across_a_gap() -> None:
+    """Real bug this guards against: with 5 retrieved chunks and
+    cited=[1, 3, 5] (the model never cites id 2 or 4 -- an entirely normal
+    "didn't need that one" skip, not an invalid id), a caller matching
+    "[n]" in `answer` back to a source by *position* in cited_chunks would
+    read position 1 (0-indexed) as "[2]" when it's actually id 3, and
+    position 2 as "[3]" when it's actually id 5. Pairing each chunk with
+    its real id, not just its position, is what makes that reconstruction
+    unnecessary -- and impossible to get wrong."""
+    chunks = [_chunk(f"ADR-{i:04d}") for i in range(1, 6)]
+    llm = _FakeLLM(answer="answer [1][3][5].", cited=[1, 3, 5])
+    use_case = _make_use_case(chunks, llm)
+
+    result = use_case.execute("query")
+
+    assert result.cited_chunks == [(1, chunks[0]), (3, chunks[2]), (5, chunks[4])]
 
 
 def test_execute_falls_back_to_raw_text_and_invalid_citations_on_malformed_json() -> (
@@ -320,7 +339,7 @@ def test_execute_reports_partial_coverage_from_the_llm() -> None:
     assert result.coverage == AnswerCoverage.PARTIAL
     # A partial answer can still cite real chunks -- it isn't forced into
     # an empty "cited" the way a full refusal is.
-    assert result.cited_chunks == chunks
+    assert result.cited_chunks == [(1, chunks[0])]
 
 
 def test_execute_reports_none_coverage_from_the_llms_own_no_se() -> None:
@@ -354,7 +373,7 @@ def test_execute_flags_contract_violation_but_not_citations_valid_for_an_in_rang
     assert result.contract_violation is True
     assert result.citations_valid is True
     assert result.invalid_citations == []
-    assert result.cited_chunks == [chunks[0]]
+    assert result.cited_chunks == [(1, chunks[0])]
     assert result.cited_ids == [1]
 
 
@@ -389,7 +408,7 @@ def test_execute_does_not_flag_contract_violation_when_coverage_is_not_none() ->
     assert result.contract_violation is False
     assert result.citations_valid is False
     assert result.invalid_citations == [3]
-    assert result.cited_chunks == [chunks[0]]
+    assert result.cited_chunks == [(1, chunks[0])]
 
 
 # --- exposed model names (for eval CSV naming) ------------------------------

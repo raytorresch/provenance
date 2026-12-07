@@ -75,7 +75,7 @@ def _is_refused(result: AnswerResult) -> bool:
 
 
 def _cited_adrs(result: AnswerResult) -> str:
-    seen = dict.fromkeys(chunk.adr_code for chunk in result.cited_chunks)
+    seen = dict.fromkeys(chunk.adr_code for _, chunk in result.cited_chunks)
     return "+".join(seen) if seen else "none"
 
 
@@ -153,6 +153,22 @@ def _print_chunks(header: str, chunks: list[RetrievedChunk]) -> None:
         )
 
 
+def _print_cited_chunks(
+    header: str, cited_chunks: list[tuple[int, RetrievedChunk]]
+) -> None:
+    """Like _print_chunks, but prefixed with the id each chunk was cited
+    under -- the same id `answer`'s inline "[n]" markers use. Without it,
+    matching a printed line back to "[n]" in the answer means assuming
+    position == id, which breaks the moment the model skips an id (see
+    AnswerResult.cited_chunks)."""
+    print(header)
+    for chunk_id, chunk in cited_chunks:
+        print(
+            f"  [{chunk_id}] [{chunk.adr_code} > {chunk.heading_path}] "
+            f"similarity={chunk.similarity:.4f}"
+        )
+
+
 def print_answer(result: AnswerResult) -> None:
     """"Sources" means "the chunks a real answer actually cites", never
     "the chunks retrieval happened to return" or "whatever a refusal
@@ -216,9 +232,9 @@ def print_answer(result: AnswerResult) -> None:
         # out of range -- citations_valid/the WARNING above already
         # covers that case, so it falls through to the plain "nothing
         # valid was cited" branch below instead of an empty list here.
-        _print_chunks("Fragmentos citados en el rechazo:", result.cited_chunks)
+        _print_cited_chunks("Fragmentos citados en el rechazo:", result.cited_chunks)
     elif result.cited_chunks:
-        _print_chunks("Sources:", result.cited_chunks)
+        _print_cited_chunks("Sources:", result.cited_chunks)
     else:
         _print_chunks(
             "Fragmentos consultados (ninguno citado en la respuesta):", result.chunks
