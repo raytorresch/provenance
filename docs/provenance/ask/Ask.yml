@@ -12,8 +12,8 @@ http:
     type: json
     data: |-
       {
-        "question": "",
-        "top_k": 0
+        "question": "¿Cómo garantiza el sistema la integridad y el orden correcto de los datos cuando el móvil sincroniza reportes, fotos y proyectos de forma asíncrona y en cualquier orden?",
+        "top_k": 8
       }
   auth: inherit
 
