@@ -75,7 +75,7 @@ def _is_refused(result: AnswerResult) -> bool:
 
 
 def _cited_adrs(result: AnswerResult) -> str:
-    seen = dict.fromkeys(chunk.adr_code for chunk in result.cited_chunks)
+    seen = dict.fromkeys(chunk.adr_code for _, chunk in result.cited_chunks)
     return "+".join(seen) if seen else "none"
 
 
@@ -114,8 +114,12 @@ def _result_row(
         "citations_valid": result.citations_valid,
         "contract_violation": result.contract_violation,
         "failure": result.failure or "none",
-        "answer_language_ok": _answer_language_ok(result.answer, eval_question.language),
-        "output_tokens": result.output_tokens if result.output_tokens is not None else "n/a",
+        "answer_language_ok": _answer_language_ok(
+            result.answer, eval_question.language
+        ),
+        "output_tokens": result.output_tokens
+        if result.output_tokens is not None
+        else "n/a",
     }
 
 
@@ -153,8 +157,24 @@ def _print_chunks(header: str, chunks: list[RetrievedChunk]) -> None:
         )
 
 
+def _print_cited_chunks(
+    header: str, cited_chunks: list[tuple[int, RetrievedChunk]]
+) -> None:
+    """Like _print_chunks, but prefixed with the id each chunk was cited
+    under -- the same id `answer`'s inline "[n]" markers use. Without it,
+    matching a printed line back to "[n]" in the answer means assuming
+    position == id, which breaks the moment the model skips an id (see
+    AnswerResult.cited_chunks)."""
+    print(header)
+    for chunk_id, chunk in cited_chunks:
+        print(
+            f"  [{chunk_id}] [{chunk.adr_code} > {chunk.heading_path}] "
+            f"similarity={chunk.similarity:.4f}"
+        )
+
+
 def print_answer(result: AnswerResult) -> None:
-    """"Sources" means "the chunks a real answer actually cites", never
+    """ "Sources" means "the chunks a real answer actually cites", never
     "the chunks retrieval happened to return" or "whatever a refusal
     happened to cite" -- printing either of those under that header would
     make an unsupported or refused answer look backed by sources it
@@ -173,7 +193,9 @@ def print_answer(result: AnswerResult) -> None:
     if result.below_similarity_threshold:
         print(result.answer)
         print("(layer 1: top-1 similarity below threshold, LLM was not called)")
-        _print_chunks("Fragmentos consultados (no citados, el LLM no los vio):", result.chunks)
+        _print_chunks(
+            "Fragmentos consultados (no citados, el LLM no los vio):", result.chunks
+        )
         return
 
     if result.failure == "truncated":
@@ -186,8 +208,10 @@ def print_answer(result: AnswerResult) -> None:
 
     if result.failure == "empty":
         print("ERROR: LLM returned no text content at all.")
-        print("-> check content block types (e.g. all-reasoning, no \"text\" block).")
-        _print_chunks("Fragmentos consultados (el LLM no devolvió texto):", result.chunks)
+        print('-> check content block types (e.g. all-reasoning, no "text" block).')
+        _print_chunks(
+            "Fragmentos consultados (el LLM no devolvió texto):", result.chunks
+        )
         return
 
     if result.failure == "malformed":
@@ -198,10 +222,14 @@ def print_answer(result: AnswerResult) -> None:
     print(result.answer)
 
     if not result.citations_valid:
-        print(f"WARNING: citation check failed -- invalid ids {result.invalid_citations}")
+        print(
+            f"WARNING: citation check failed -- invalid ids {result.invalid_citations}"
+        )
 
     if result.coverage is AnswerCoverage.PARTIAL:
-        print("(partial answer: the retrieved context only covered part of the question)")
+        print(
+            "(partial answer: the retrieved context only covered part of the question)"
+        )
 
     if result.contract_violation:
         print(
@@ -216,9 +244,9 @@ def print_answer(result: AnswerResult) -> None:
         # out of range -- citations_valid/the WARNING above already
         # covers that case, so it falls through to the plain "nothing
         # valid was cited" branch below instead of an empty list here.
-        _print_chunks("Fragmentos citados en el rechazo:", result.cited_chunks)
+        _print_cited_chunks("Fragmentos citados en el rechazo:", result.cited_chunks)
     elif result.cited_chunks:
-        _print_chunks("Sources:", result.cited_chunks)
+        _print_cited_chunks("Sources:", result.cited_chunks)
     else:
         _print_chunks(
             "Fragmentos consultados (ninguno citado en la respuesta):", result.chunks
@@ -271,7 +299,9 @@ def print_consistency_summary(
     if eval_question.notes:
         print(f"  note: {eval_question.notes}")
     if failure_counts:
-        print(f"  failures {failure_counts} (excluded from rates below, {n_ok}/{n} runs usable)")
+        print(
+            f"  failures {failure_counts} (excluded from rates below, {n_ok}/{n} runs usable)"
+        )
     if not ok_rows:
         print("  all runs failed -- no usable result to report rates on")
         return
@@ -300,7 +330,11 @@ def run_question_set(
     all_rows: list[dict[str, object]] = []
     for index, eval_question in enumerate(questions, start=1):
         rows = [
-            _result_row(eval_question, run, use_case.execute(eval_question.question, top_k=top_k))
+            _result_row(
+                eval_question,
+                run,
+                use_case.execute(eval_question.question, top_k=top_k),
+            )
             for run in range(1, repeat + 1)
         ]
         print_consistency_summary(index, len(questions), eval_question, rows)

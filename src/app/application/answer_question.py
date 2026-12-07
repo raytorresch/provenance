@@ -148,11 +148,17 @@ class AnswerResult:
     # resolved away. Empty whenever there was no parsed "cited" to report:
     # layer 1, or any of the three generate()-output failure modes.
     cited_ids: list[int] = field(default_factory=list)
-    # The retrieved chunks the LLM actually cited, resolved from the valid
-    # ids in "cited" (invalid ones are skipped, not index-error'd), in
-    # citation order -- for a caller (a UI) to link straight to a source
-    # instead of re-parsing `answer`.
-    cited_chunks: list[RetrievedChunk] = field(default_factory=list)
+    # The retrieved chunks the LLM actually cited, each paired with the id
+    # it was cited under -- the same 1-based id "answer" uses inline (e.g.
+    # "[7]") -- not just a plain list of RetrievedChunk. A caller matching
+    # an inline "[n]" back to a source by *position* in this list breaks
+    # the moment the model skips any id (e.g. cited=[1,2,3,5,6,7,8], no 4)
+    # or an id is invalid and dropped: positions shift, so position n-1
+    # stops meaning "[n]". Carrying the id alongside each chunk leaves
+    # nothing for a caller to reconstruct, and so nothing to get wrong.
+    # Invalid ids are skipped, not index-error'd, same as before; still in
+    # citation order.
+    cited_chunks: list[tuple[int, RetrievedChunk]] = field(default_factory=list)
     # The model's own judgment of how well the retrieved chunks answered
     # the question (see AnswerCoverage) -- the partial-answer policy: PARTIAL
     # lets the model answer the part the context supports, citing it, while
@@ -271,7 +277,7 @@ class AnswerQuestionUseCase:
 
         validation = validate_citations(parsed.cited, chunks)
         cited_chunks = [
-            chunks[chunk_id - 1]
+            (chunk_id, chunks[chunk_id - 1])
             for chunk_id in parsed.cited
             if 1 <= chunk_id <= len(chunks)
         ]

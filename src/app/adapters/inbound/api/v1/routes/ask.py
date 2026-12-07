@@ -48,11 +48,12 @@ def ask(
         coverage=result.coverage,
         cited_chunks=[
             CitedChunk(
+                id=chunk_id,
                 adr_code=chunk.adr_code,
                 heading_path=chunk.heading_path,
                 similarity=chunk.similarity,
             )
-            for chunk in result.cited_chunks
+            for chunk_id, chunk in result.cited_chunks
         ],
         failure=result.failure,
     )

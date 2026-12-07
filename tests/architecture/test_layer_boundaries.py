@@ -229,7 +229,5 @@ def test_package_does_not_import_adapters_catches_a_violation(
             offenders[str(path)] = adapter_imports
 
     assert offenders == {
-        str(fake_package / "leaky.py"): {
-            "app.adapters.outbound.llm.anthropic_llm"
-        }
+        str(fake_package / "leaky.py"): {"app.adapters.outbound.llm.anthropic_llm"}
     }

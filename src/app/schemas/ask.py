@@ -26,6 +26,12 @@ class AskRequest(BaseModel):
 
 
 class CitedChunk(BaseModel):
+    # The 1-based id this chunk was cited under -- the same id `answer`'s
+    # inline "[n]" markers refer to. Without this, a client has nothing
+    # but position in cited_chunks to match "[n]" to a source, which is
+    # wrong the moment the model skips any id: see
+    # AnswerResult.cited_chunks in app.application.answer_question.
+    id: int
     adr_code: str
     heading_path: str
     similarity: float

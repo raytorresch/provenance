@@ -48,7 +48,7 @@ def test_ask_returns_200_with_answer_coverage_and_cited_chunks() -> None:
     result = AnswerResult(
         answer="La respuesta es X.",
         chunks=[chunk],
-        cited_chunks=[chunk],
+        cited_chunks=[(1, chunk)],
         coverage=AnswerCoverage.FULL,
     )
     client = _client_with(_FakeUseCase(result))
@@ -62,8 +62,34 @@ def test_ask_returns_200_with_answer_coverage_and_cited_chunks() -> None:
     assert body["below_similarity_threshold"] is False
     assert body["failure"] is None
     assert body["cited_chunks"] == [
-        {"adr_code": "ADR-0001", "heading_path": "Decision", "similarity": 0.8}
+        {
+            "id": 1,
+            "adr_code": "ADR-0001",
+            "heading_path": "Decision",
+            "similarity": 0.8,
+        }
     ]
+
+
+def test_ask_cited_chunks_carry_their_own_id_even_with_a_gap() -> None:
+    """The bug this guards against: a client matching an inline "[n]" in
+    `answer` back to a source by position in cited_chunks breaks the
+    moment the model skips an id -- see CitedChunk.id and
+    AnswerResult.cited_chunks in app.application.answer_question."""
+    chunks = [_chunk(f"ADR-{i:04d}") for i in range(1, 6)]
+    result = AnswerResult(
+        answer="answer [1][3][5].",
+        chunks=chunks,
+        cited_chunks=[(1, chunks[0]), (3, chunks[2]), (5, chunks[4])],
+        coverage=AnswerCoverage.FULL,
+    )
+    client = _client_with(_FakeUseCase(result))
+
+    response = client.post("/api/v1/ask", json={"question": "¿Qué es X en el sistema?"})
+
+    assert response.status_code == 200
+    ids = [chunk["id"] for chunk in response.json()["cited_chunks"]]
+    assert ids == [1, 3, 5]
 
 
 def test_ask_reports_below_similarity_threshold_as_a_200() -> None:
