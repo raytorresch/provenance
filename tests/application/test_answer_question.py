@@ -51,8 +51,9 @@ class _FakeChunkSearchRepository:
 class _FakeLLM:
     """Returns `raw` verbatim if given, else the JSON encoding of
     answer/cited/coverage -- the shape AnswerQuestionUseCase expects from a
-    real LLMPort. output_tokens defaults to an arbitrary fixed value since
-    most tests don't care about it; tests that do pass their own."""
+    real LLMPort. output_tokens/input_tokens default to arbitrary fixed
+    values since most tests don't care about them; tests that do pass
+    their own."""
 
     def __init__(
         self,
@@ -61,6 +62,7 @@ class _FakeLLM:
         coverage: str = "full",
         raw: str | None = None,
         output_tokens: int = 42,
+        input_tokens: int = 100,
     ) -> None:
         self._raw = (
             raw
@@ -70,6 +72,7 @@ class _FakeLLM:
             )
         )
         self._output_tokens = output_tokens
+        self._input_tokens = input_tokens
         self.received_prompts: list[tuple[str, str]] = []
 
     @property
@@ -78,7 +81,11 @@ class _FakeLLM:
 
     def generate(self, system_prompt: str, user_prompt: str) -> LLMResponse:
         self.received_prompts.append((system_prompt, user_prompt))
-        return LLMResponse(text=self._raw, output_tokens=self._output_tokens)
+        return LLMResponse(
+            text=self._raw,
+            output_tokens=self._output_tokens,
+            input_tokens=self._input_tokens,
+        )
 
 
 def _make_use_case(
@@ -278,7 +285,9 @@ def test_execute_reports_truncated_failure_without_calling_the_parser() -> None:
 
         def generate(self, system_prompt: str, user_prompt: str) -> LLMResponse:
             raise LLMTruncatedError(
-                partial_text='{"answer": "el contexto de ADR-', output_tokens=1024
+                partial_text='{"answer": "el contexto de ADR-',
+                output_tokens=1024,
+                input_tokens=200,
             )
 
     use_case = _make_use_case(chunks, _TruncatingLLM())

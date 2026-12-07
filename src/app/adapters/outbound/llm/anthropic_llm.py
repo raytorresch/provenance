@@ -67,8 +67,9 @@ class AnthropicLLM:
         text = "".join(block.text for block in response.content if block.type == "text")
 
         logger.debug(
-            "AnthropicLLM.generate stop_reason=%s output_tokens=%s block_types=%s",
+            "AnthropicLLM.generate stop_reason=%s input_tokens=%s output_tokens=%s block_types=%s",
             response.stop_reason,
+            response.usage.input_tokens,
             response.usage.output_tokens,
             block_types,
         )
@@ -80,7 +81,13 @@ class AnthropicLLM:
             # devuelve tal cual -- quien llama no podría distinguirlo de
             # una respuesta vacía o mal formada por otra razón.
             raise LLMTruncatedError(
-                partial_text=text, output_tokens=response.usage.output_tokens
+                partial_text=text,
+                output_tokens=response.usage.output_tokens,
+                input_tokens=response.usage.input_tokens,
             )
 
-        return LLMResponse(text=text, output_tokens=response.usage.output_tokens)
+        return LLMResponse(
+            text=text,
+            output_tokens=response.usage.output_tokens,
+            input_tokens=response.usage.input_tokens,
+        )
