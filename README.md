@@ -23,7 +23,7 @@ curl -X POST http://127.0.0.1:8000/api/v1/ask \
   "below_similarity_threshold": false,
   "coverage": "full",
   "cited_chunks": [
-    { "id": 1,"adr_code": "ADR-0010", "heading_path": "... > CONTEXT",  "similarity": 0.704 }
+    { "id": 1, "adr_code": "ADR-0009", ... "similarity": 0.722 }, { "id": 2, "adr_code": "ADR-0010", ... "similarity": 0.704 }
     // ...
   ],
   "failure": null
@@ -106,7 +106,7 @@ What the numbers taught me:
 - **A threshold alone can't separate "sounds in-domain" from "answerable".** That is why layer 2 exists.
 - **Label ambiguity is a finding, not noise.** Two questions overlapped adjacent ADRs; I re-labelled one as `respuesta_parcial_esperada` rather than force it into a bad category.
 
-**Not measured:** the hard negatives that were *not* refused (6–12 runs depending on `k`) came back as `coverage: partial`. A partial answer that says "the ADR mentions X but not Y" is the desired behaviour, but I have not graded each one for invented facts. [TODO: add "X of N invented something" after reading them, or leave this line.]
+**Not measured:** the hard negatives that were *not* refused (6–12 runs depending on `k`) came back as `coverage: partial`. A partial answer that says "the ADR mentions X but not Y" is the desired behaviour, but I have not graded each one for invented facts.
 
 ## Why RAG on 12 documents?
 
