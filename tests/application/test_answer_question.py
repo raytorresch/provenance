@@ -62,8 +62,12 @@ class _FakeLLM:
         raw: str | None = None,
         output_tokens: int = 42,
     ) -> None:
-        self._raw = raw if raw is not None else json.dumps(
-            {"answer": answer, "cited": cited or [], "coverage": coverage}
+        self._raw = (
+            raw
+            if raw is not None
+            else json.dumps(
+                {"answer": answer, "cited": cited or [], "coverage": coverage}
+            )
         )
         self._output_tokens = output_tokens
         self.received_prompts: list[tuple[str, str]] = []

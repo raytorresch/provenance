@@ -53,7 +53,9 @@ def test_parse_answer_response_strips_a_bare_markdown_fence() -> None:
 
     result = parse_answer_response(raw)
 
-    assert result == ParsedAnswer(answer="answer", cited=[], coverage=AnswerCoverage.NONE)
+    assert result == ParsedAnswer(
+        answer="answer", cited=[], coverage=AnswerCoverage.NONE
+    )
 
 
 def test_parse_answer_response_accepts_an_empty_cited_list() -> None:
@@ -61,7 +63,9 @@ def test_parse_answer_response_accepts_an_empty_cited_list() -> None:
 
     result = parse_answer_response(raw)
 
-    assert result == ParsedAnswer(answer="No lo sé.", cited=[], coverage=AnswerCoverage.NONE)
+    assert result == ParsedAnswer(
+        answer="No lo sé.", cited=[], coverage=AnswerCoverage.NONE
+    )
 
 
 def test_parse_answer_response_accepts_multiple_citations_in_any_order() -> None:

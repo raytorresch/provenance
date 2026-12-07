@@ -4,26 +4,35 @@ import os
 from collections.abc import Iterator
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.database import get_sqlalchemy_url
 
 # Settings.VECTOR_DB_URL has no default (see app.core.config) -- on a clean
 # clone, with no .env and no real env var, get_settings() raises a
 # ValidationError the moment anything calls it, which now includes every
 # test that builds an app via app.main.create_app() (see its docstring for
 # why Settings is read there, not at import time), not just the DB
-# integration tests under tests/integration/. setdefault() only fills the
-# gap: a real VECTOR_DB_URL (.env, or an actual env var) still wins, and
-# this dummy value is never meant to be a reachable database -- tests that
-# actually need one already use the db_session fixture below, which opens
-# its own real connection and fails loudly if that URL isn't real. This
-# must run before anything imports get_settings() (it's @lru_cache'd, so
-# whichever value is in the environment on its first call wins for the
-# rest of the process) -- conftest.py is collected before any test module,
-# so module scope here is early enough.
-os.environ.setdefault("VECTOR_DB_URL", "postgresql://u:p@localhost/db")
-
-from app.core.database import get_sqlalchemy_url
+# integration tests under tests/integration/.
+#
+# The fallback below only fires inside the `except` -- it must NOT be an
+# unconditional os.environ.setdefault() before this. A real VECTOR_DB_URL
+# set only in .env (not exported into the shell) is invisible to
+# os.environ, so setdefault() would see the key as "absent" and inject the
+# dummy value into os.environ regardless -- and pydantic-settings resolves
+# an actual environment variable *before* its own .env file, so that dummy
+# would silently outrank and replace a perfectly real .env value for the
+# whole session. That's exactly what broke every tests/integration/ test
+# against a real local Postgres the first time this was tried. Only
+# setting the fallback after get_settings() has already failed to resolve
+# a real one guarantees a real .env/env var always wins.
+try:
+    get_settings()
+except ValidationError:
+    os.environ.setdefault("VECTOR_DB_URL", "postgresql://u:p@localhost/db")
 
 
 @pytest.fixture

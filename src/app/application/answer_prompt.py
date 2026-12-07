@@ -131,12 +131,10 @@ def build_answer_prompt(
     app.application.answer_response) debe mapear cada id de vuelta a
     `chunks[id - 1]` usando ese mismo orden."""
     context = "\n\n".join(
-        _format_chunk(chunk_id, chunk)
-        for chunk_id, chunk in enumerate(chunks, start=1)
+        _format_chunk(chunk_id, chunk) for chunk_id, chunk in enumerate(chunks, start=1)
     )
     safe_question = _escape_delimiters(question)
     user = (
-        f"<context>\n{context}\n</context>\n\n"
-        f"<question>\n{safe_question}\n</question>"
+        f"<context>\n{context}\n</context>\n\n<question>\n{safe_question}\n</question>"
     )
     return AnswerPrompt(system=_SYSTEM_PROMPT, user=user)
