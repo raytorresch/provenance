@@ -247,3 +247,16 @@ uv run alembic downgrade base # all the way back
 uv run alembic current   # revision currently applied to the DB
 uv run alembic history   # full migration chain
 ```
+
+### Cost and latency
+
+Model: `claude-haiku-5-5` $0.10/M input, $0.50/M output tokens (source: https://platform.claude.com/docs/en/about-claude/pricing, retrieved 2026-12-07).
+
+| Type | N | LLM calls | Median latency (ms) | p95 latency (ms) | Median input tok | Median output tok | Cost/100 input | Cost/100 output | Cost/100 total |
+|---|---|---|---|---|---|---|---|---|---|
+| directa | 18 | 18 | 1951.0 | 2985.1 | 2861 | 298 | $0.0286 | $0.0149 | $0.0435 |
+| multi_adr | 9 | 9 | 7370.5 | 10253.2 | 3104 | 1437 | $0.0310 | $0.0718 | $0.1029 |
+| negativa_dificil | 27 | 24 | 1196.4 | 1662.7 | 2600 | 123 | $0.0231 | $0.0055 | $0.0286 |
+| parafraseada | 18 | 18 | 3468.6 | 6616.7 | 2630 | 640 | $0.0263 | $0.0320 | $0.0583 |
+| respuesta_parcial_esperada | 3 | 3 | 4946.6 | 5784.0 | 2236 | 923 | $0.0224 | $0.0461 | $0.0685 |
+| sin_respuesta | 6 | 0 | 209.7 | 252.6 | n/a | n/a | $0.0000 | $0.0000 | $0.0000 |

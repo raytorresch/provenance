@@ -50,12 +50,12 @@ happened and so which fix applies (see AnswerResult.failure):
   "coverage"} JSON shape (see MalformedAnswerResponseError) -- a prompt or
   model-compliance problem, not a budget one.
 
-AnswerResult.output_tokens is carried through from LLMResponse (or
-LLMTruncatedError, on the "truncated" path) on every branch that actually
-reached generate() -- real per-call cost data, useful for comparing how
-many tokens different question types need, unlike the provider's raw
-stop_reason (see app.domain.ports.LLMResponse for why that one isn't
-exposed here).
+AnswerResult.output_tokens and .input_tokens are carried through from
+LLMResponse (or LLMTruncatedError, on the "truncated" path) on every
+branch that actually reached generate() -- real per-call cost data,
+useful for comparing how many tokens different question types need,
+unlike the provider's raw stop_reason (see app.domain.ports.LLMResponse
+for why that one isn't exposed here).
 
 "coverage" is the partial-answer policy: a question whose context only
 partly answers it no longer has to collapse into either a full answer that
@@ -191,6 +191,10 @@ class AnswerResult:
     # unless LLMTruncatedError already fired). None only when the LLM was
     # never called at all (below_similarity_threshold).
     output_tokens: int | None = None
+    # How many input tokens this call cost (prompt + retrieved context),
+    # straight from LLMResponse / LLMTruncatedError -- same provenance and
+    # same None-only-when-the-LLM-was-never-called rule as output_tokens.
+    input_tokens: int | None = None
 
 
 class AnswerQuestionUseCase:
@@ -238,6 +242,7 @@ class AnswerQuestionUseCase:
                 citations_valid=False,
                 failure="truncated",
                 output_tokens=exc.output_tokens,
+                input_tokens=exc.input_tokens,
             )
 
         raw = llm_response.text
@@ -248,6 +253,7 @@ class AnswerQuestionUseCase:
                 citations_valid=False,
                 failure="empty",
                 output_tokens=llm_response.output_tokens,
+                input_tokens=llm_response.input_tokens,
             )
 
         try:
@@ -262,6 +268,7 @@ class AnswerQuestionUseCase:
                 citations_valid=False,
                 failure="malformed",
                 output_tokens=llm_response.output_tokens,
+                input_tokens=llm_response.input_tokens,
             )
 
         # coverage="none" means the model judged that nothing in the
@@ -291,4 +298,5 @@ class AnswerQuestionUseCase:
             coverage=parsed.coverage,
             contract_violation=contract_violation,
             output_tokens=llm_response.output_tokens,
+            input_tokens=llm_response.input_tokens,
         )

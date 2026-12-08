@@ -18,6 +18,7 @@ class _FakeTextBlock:
 @dataclass
 class _FakeUsage:
     output_tokens: int = 10
+    input_tokens: int = 20
 
 
 @dataclass
@@ -85,6 +86,24 @@ def test_generate_returns_output_tokens_from_usage() -> None:
     result = llm.generate(system_prompt="be terse", user_prompt="2+2?")
 
     assert result.output_tokens == 7
+
+
+def test_generate_returns_input_tokens_from_usage() -> None:
+    class _MessagesResource:
+        @staticmethod
+        def create(**kwargs: object) -> _FakeMessage:
+            return _FakeMessage(
+                content=[_FakeTextBlock(text="4")], usage=_FakeUsage(input_tokens=13)
+            )
+
+    class _Client:
+        messages = _MessagesResource()
+
+    llm = AnthropicLLM(_Client(), model_name="fake-model", max_tokens=512)
+
+    result = llm.generate(system_prompt="be terse", user_prompt="2+2?")
+
+    assert result.input_tokens == 13
 
 
 def test_generate_ignores_non_text_blocks() -> None:

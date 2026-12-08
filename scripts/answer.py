@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import csv
 import logging
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -38,6 +39,7 @@ _RESULTS_FIELDNAMES = [
     "expected_adr_codes",
     "notes",
     "run",
+    "llm_model",
     "answer",
     "layer",
     "refused",
@@ -48,7 +50,9 @@ _RESULTS_FIELDNAMES = [
     "contract_violation",
     "failure",
     "answer_language_ok",
+    "input_tokens",
     "output_tokens",
+    "latency_ms",
 ]
 
 # Cheap heuristic, not a real language detector: in this project's answers,
@@ -96,7 +100,11 @@ def _enable_llm_debug_logging() -> None:
 
 
 def _result_row(
-    eval_question: EvalQuestion, run: int, result: AnswerResult
+    eval_question: EvalQuestion,
+    run: int,
+    result: AnswerResult,
+    llm_model: str,
+    latency_ms: float,
 ) -> dict[str, object]:
     return {
         "question": eval_question.question,
@@ -105,6 +113,7 @@ def _result_row(
         "expected_adr_codes": "+".join(eval_question.expected_adr_codes) or "none",
         "notes": eval_question.notes,
         "run": run,
+        "llm_model": llm_model,
         "answer": result.answer,
         "layer": "1" if result.below_similarity_threshold else "2",
         "refused": _is_refused(result),
@@ -117,9 +126,18 @@ def _result_row(
         "answer_language_ok": _answer_language_ok(
             result.answer, eval_question.language
         ),
+        # Both None only on a layer-1 refusal (below_similarity_threshold),
+        # where the LLM was never called -- see AnswerResult.input_tokens /
+        # .output_tokens. eval_report.py relies on "n/a" (not 0) here to
+        # exclude those rows from cost/token stats instead of treating a
+        # free, un-called request as a zero-token one.
+        "input_tokens": result.input_tokens
+        if result.input_tokens is not None
+        else "n/a",
         "output_tokens": result.output_tokens
         if result.output_tokens is not None
         else "n/a",
+        "latency_ms": latency_ms,
     }
 
 
@@ -329,14 +347,16 @@ def run_question_set(
     individual run as a flat list of CSV rows for save_results_table."""
     all_rows: list[dict[str, object]] = []
     for index, eval_question in enumerate(questions, start=1):
-        rows = [
-            _result_row(
-                eval_question,
-                run,
-                use_case.execute(eval_question.question, top_k=top_k),
+        rows = []
+        for run in range(1, repeat + 1):
+            started_at = time.perf_counter()
+            result = use_case.execute(eval_question.question, top_k=top_k)
+            latency_ms = round((time.perf_counter() - started_at) * 1000, 1)
+            rows.append(
+                _result_row(
+                    eval_question, run, result, use_case.llm_model_name, latency_ms
+                )
             )
-            for run in range(1, repeat + 1)
-        ]
         print_consistency_summary(index, len(questions), eval_question, rows)
         all_rows.extend(rows)
     return all_rows

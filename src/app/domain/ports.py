@@ -62,26 +62,31 @@ class LLMTruncatedError(RuntimeError):
     ambas) en vez de que una respuesta truncada caiga en silencio como
     "vacía" o "mal formada" -- son fallos distintos con causas distintas."""
 
-    def __init__(self, partial_text: str, output_tokens: int) -> None:
+    def __init__(
+        self, partial_text: str, output_tokens: int, input_tokens: int
+    ) -> None:
         super().__init__(
             f"LLM response was truncated at max_tokens (output_tokens={output_tokens})"
         )
         self.partial_text = partial_text
         self.output_tokens = output_tokens
+        self.input_tokens = input_tokens
 
 
 @dataclass(frozen=True)
 class LLMResponse:
     """Lo que devuelve una llamada exitosa a LLMPort.generate(): el texto
-    generado más cuántos tokens de salida costó. output_tokens es un dato
-    real por llamada (lo reporta el propio proveedor), a diferencia de un
-    stop_reason crudo -- ese es casi constante en la práctica (end_turn,
-    salvo que LLMTruncatedError ya haya cortado el flujo) y no dice nada
-    que output_tokens no diga mejor: cuánto le costó a esta pregunta en
-    particular, comparable entre preguntas y entre configuraciones."""
+    generado más cuántos tokens de entrada y de salida costó. Ambos son
+    datos reales por llamada (los reporta el propio proveedor), a
+    diferencia de un stop_reason crudo -- ese es casi constante en la
+    práctica (end_turn, salvo que LLMTruncatedError ya haya cortado el
+    flujo) y no dice nada que estos dos no digan mejor: cuánto le costó a
+    esta pregunta en particular, comparable entre preguntas y entre
+    configuraciones."""
 
     text: str
     output_tokens: int
+    input_tokens: int
 
 
 class LLMPort(Protocol):
