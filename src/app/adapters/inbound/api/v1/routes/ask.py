@@ -65,7 +65,9 @@ def ask(
                 "coverage": result.coverage,
                 "failure": result.failure,
                 "below_similarity_threshold": result.below_similarity_threshold,
-                "top1_similarity": result.chunks[0].similarity if result.chunks else None,
+                "top1_similarity": result.chunks[0].similarity
+                if result.chunks
+                else None,
                 "top_k": body.top_k,
             }
         )

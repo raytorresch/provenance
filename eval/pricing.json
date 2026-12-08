@@ -1,0 +1,11 @@
+{
+  "_comment": "USD per million tokens, standard (non-batch) Anthropic API rate, for prompts up to 100,000 tokens (Haiku 5.5 -- and most current Claude models -- charge a higher tiered rate above that; this eval set's k=8 prompts are nowhere close). Re-check the source URL before trusting these for a real budget decision: Anthropic revises pricing without notice, and this file is not re-fetched automatically.",
+  "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+  "retrieved_on": "2026-12-07",
+  "models": {
+    "claude-haiku-5-5": {
+      "input_per_million_usd": 0.10,
+      "output_per_million_usd": 0.50
+    }
+  }
+}
