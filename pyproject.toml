@@ -1,7 +1,7 @@
 [project]
-name = "app"
+name = "provenance"
 version = "0.1.0"
-description = "Add your description here"
+description = "A small RAG service that answers questions about the architecture decisions of a real project"
 readme = "README.md"
 authors = [
     { name = "Ray Torres", email = "ray.torres.dev@gmail.com" }
@@ -24,6 +24,14 @@ dependencies = [
 [build-system]
 requires = ["uv_build>=0.13.8,<0.14.0"]
 build-backend = "uv_build"
+
+# uv_build infers the importable package from [project].name by default
+# (src/<name>/__init__.py) -- renaming the project to "provenance" without
+# this would make it look for src/provenance/, when the actual code is
+# still under src/app/, and `uv run` (anything -- pytest, uvicorn, every
+# script) fails at the build step before it even gets to running.
+[tool.uv.build-backend]
+module-name = "app"
 
 [dependency-groups]
 dev = [
