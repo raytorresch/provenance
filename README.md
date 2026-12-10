@@ -72,7 +72,7 @@ src/app/
   application/   use cases: IngestAdrUseCase, RetrieveChunksUseCase,
                  AnswerQuestionUseCase; prompt building; response parsing/validation
   adapters/
-    inbound/     FastAPI routes
+    inbound/     FastAPI routes, MCP server (same use case, different transport)
     outbound/    embeddings, LLM (Anthropic), persistence (SQLAlchemy + pgvector),
                  markdown extractor
   schemas/       Pydantic request/response models for the FastAPI routes
@@ -201,6 +201,31 @@ uv run python scripts/answer.py "why pgvector?"
 uv run python scripts/answer.py --questions
 make answer ARGS='"why pgvector?"'
 ```
+
+## MCP server
+
+`src/app/adapters/inbound/mcp/` exposes the same `ask` capability as `POST /api/v1/ask` over [MCP](https://modelcontextprotocol.io/) (stdio transport) instead of HTTP -- same `AnswerQuestionUseCase`, same `AskRequest`/`AskResponse`/`CitedChunk` schemas, nothing about question-answering reimplemented. It's a second, undecorated way in, for MCP clients (Claude Code, the MCP Inspector, etc.) rather than a second feature.
+
+Try it in the [MCP Inspector](https://github.com/modelcontextprotocol/inspector) first:
+
+```bash
+uv run mcp dev src/app/main.py:mcp_server
+```
+
+Run it standalone (what an MCP client actually launches):
+
+```bash
+uv run mcp run src/app/main.py:mcp_server
+```
+
+Register it with Claude Code so this session (or any Claude Code session) can call the `ask` tool directly:
+
+```bash
+claude mcp add provenance -- uv run --directory /absolute/path/to/provenance mcp run src/app/main.py:mcp_server
+claude mcp list   # confirm it shows as connected
+```
+
+`--directory` matters: `claude mcp add` records the command as-is and launches it from whatever directory Claude Code's own process happens to be in, not this project's root -- `uv run --directory` cds there first, so `uv` resolves `pyproject.toml`/the venv and the `src/app/main.py` path correctly regardless. `Settings` then reads `.env` relative to that same directory, same as every other `uv run` command in this README. A newly added server only connects on the *next* session start (`claude mcp add` just writes config; it doesn't hot-reload an already-running session).
 
 ## Database Migrations (Alembic)
 
