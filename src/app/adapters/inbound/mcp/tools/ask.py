@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import logging
+import time
 from typing import Annotated
 
 from mcp.server import MCPServer
 from pydantic import Field
 
+from app.adapters.inbound.observability import log_ask_call
 from app.bootstrap import answer_question_use_case
 from app.schemas.ask import AskRequest, AskResponse, CitedChunk
+
+logger = logging.getLogger(__name__)
 
 # Shown to the calling model by the MCP client -- what the tool does, when
 # to reach for it, and what shape of answer to expect, not how it's
@@ -30,9 +35,11 @@ _DESCRIPTION = (
 # for that): the MCP mirror of POST /api/v1/ask (see
 # app.adapters.inbound.api.v1.routes.ask). Same AnswerQuestionUseCase,
 # wired the same way through app.bootstrap.answer_question_use_case,
-# mapped through the same AskRequest/AskResponse/CitedChunk schemas --
-# nothing about question-answering is reimplemented here, only re-exposed
-# over MCP's transport instead of HTTP.
+# mapped through the same AskRequest/AskResponse/CitedChunk schemas, and
+# logged through the same log_ask_call (see
+# app.adapters.inbound.observability) -- nothing about question-answering
+# or its observability is reimplemented here, only re-exposed over MCP's
+# transport instead of HTTP.
 #
 # question/top_k are Annotated with the same min_length/max_length/ge/le
 # AskRequest already enforces, duplicated rather than shared, so the JSON
@@ -73,8 +80,12 @@ def _ask(
     ] = 8,
 ) -> AskResponse:
     body = AskRequest(question=question, top_k=top_k)
+    started_at = time.perf_counter()
     with answer_question_use_case() as use_case:
         result = use_case.execute(body.question, top_k=body.top_k)
+    total_ms = round((time.perf_counter() - started_at) * 1000, 1)
+
+    log_ask_call(logger, result, top_k=body.top_k, total_ms=total_ms)
 
     return AskResponse(
         answer=result.answer,

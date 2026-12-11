@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import json
+import logging
+
+import pytest
 from fastapi.testclient import TestClient
 
 from app.adapters.inbound.api.v1.routes.ask import get_answer_question_use_case
@@ -155,3 +159,28 @@ def test_ask_rejects_a_too_long_question_with_422() -> None:
     response = client.post("/api/v1/ask", json={"question": "a" * 256})
 
     assert response.status_code == 422
+
+
+def test_ask_logs_a_structured_line_via_the_shared_observability_helper(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Regression guard: this route's logging goes through
+    log_ask_call (see app.adapters.inbound.observability), shared with the
+    MCP `ask` tool -- not reimplemented inline here."""
+    chunk = _chunk("ADR-0001", similarity=0.73)
+    result = AnswerResult(
+        answer="La respuesta es X.",
+        chunks=[chunk],
+        cited_chunks=[(1, chunk)],
+        coverage=AnswerCoverage.FULL,
+    )
+    client = _client_with(_FakeUseCase(result))
+
+    with caplog.at_level(logging.INFO, logger="app.adapters.inbound.api.v1.routes.ask"):
+        client.post("/api/v1/ask", json={"question": "¿Qué es X en el sistema?"})
+
+    assert len(caplog.records) == 1
+    payload = json.loads(caplog.records[0].message)
+    assert payload["coverage"] == "full"
+    assert payload["top1_similarity"] == 0.73
+    assert payload["top_k"] == 8

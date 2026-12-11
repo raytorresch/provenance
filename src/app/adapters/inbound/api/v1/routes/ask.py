@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import json
 import logging
 import time
 from collections.abc import Iterator
 
 from fastapi import APIRouter, Depends
 
+from app.adapters.inbound.observability import log_ask_call
 from app.application.answer_question import AnswerQuestionUseCase
 from app.bootstrap import answer_question_use_case
 from app.schemas.ask import AskRequest, AskResponse, CitedChunk
@@ -45,33 +45,15 @@ def ask(
     path operation function in a worker thread instead of blocking the
     event loop on it.
 
-    Emits one structured JSON log line per call (level INFO) with the
-    operational signals that matter for this endpoint specifically --
-    total_ms, token counts, coverage/failure/below_similarity_threshold,
-    top1_similarity and top_k -- rather than a generic request-logging
-    middleware: these fields only make sense in terms of AnswerResult,
-    which a middleware sitting outside the route has no access to.
+    Emits one structured JSON log line per call via log_ask_call (see
+    app.adapters.inbound.observability) -- shared with the MCP `ask` tool
+    so this endpoint isn't the only inbound surface with observability.
     """
     started_at = time.perf_counter()
     result = use_case.execute(body.question, top_k=body.top_k)
     total_ms = round((time.perf_counter() - started_at) * 1000, 1)
 
-    logger.info(
-        json.dumps(
-            {
-                "total_ms": total_ms,
-                "input_tokens": result.input_tokens,
-                "output_tokens": result.output_tokens,
-                "coverage": result.coverage,
-                "failure": result.failure,
-                "below_similarity_threshold": result.below_similarity_threshold,
-                "top1_similarity": result.chunks[0].similarity
-                if result.chunks
-                else None,
-                "top_k": body.top_k,
-            }
-        )
-    )
+    log_ask_call(logger, result, top_k=body.top_k, total_ms=total_ms)
 
     return AskResponse(
         answer=result.answer,

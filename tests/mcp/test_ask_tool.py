@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -39,7 +41,9 @@ class _FakeUseCase:
         return self._result
 
 
-def _patch_use_case(monkeypatch: pytest.MonkeyPatch, fake_use_case: _FakeUseCase) -> None:
+def _patch_use_case(
+    monkeypatch: pytest.MonkeyPatch, fake_use_case: _FakeUseCase
+) -> None:
     """Substitutes app.bootstrap.answer_question_use_case as _ask looks it
     up -- MCP tools have no Depends/dependency_overrides to lean on (see
     _ask's docstring in app.adapters.inbound.mcp.tools.ask), so the fake is
@@ -95,8 +99,12 @@ def test_ask_cited_chunks_carry_their_own_id_even_with_a_gap(
     assert [chunk.id for chunk in response.cited_chunks] == [1, 3, 5]
 
 
-def test_ask_reports_below_similarity_threshold(monkeypatch: pytest.MonkeyPatch) -> None:
-    result = AnswerResult(answer="No lo sé.", chunks=[], below_similarity_threshold=True)
+def test_ask_reports_below_similarity_threshold(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result = AnswerResult(
+        answer="No lo sé.", chunks=[], below_similarity_threshold=True
+    )
     _patch_use_case(monkeypatch, _FakeUseCase(result))
 
     response = ask_tool._ask("¿Cuál es la receta de la tortilla?")
@@ -143,6 +151,32 @@ def test_ask_rejects_a_too_long_question(monkeypatch: pytest.MonkeyPatch) -> Non
 
     with pytest.raises(ValidationError):
         ask_tool._ask("a" * 256)
+
+
+def test_ask_logs_a_structured_line_via_the_shared_observability_helper(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """This was the actual gap: before routing through log_ask_call (see
+    app.adapters.inbound.observability), the MCP `ask` tool logged nothing
+    at all -- only the FastAPI route did. Same helper, same payload shape,
+    now used by both."""
+    chunk = _chunk("ADR-0001", similarity=0.73)
+    result = AnswerResult(
+        answer="La respuesta es X.",
+        chunks=[chunk],
+        cited_chunks=[(1, chunk)],
+        coverage=AnswerCoverage.FULL,
+    )
+    _patch_use_case(monkeypatch, _FakeUseCase(result))
+
+    with caplog.at_level(logging.INFO, logger="app.adapters.inbound.mcp.tools.ask"):
+        ask_tool._ask("¿Qué es X en el sistema?")
+
+    assert len(caplog.records) == 1
+    payload = json.loads(caplog.records[0].message)
+    assert payload["coverage"] == "full"
+    assert payload["top1_similarity"] == 0.73
+    assert payload["top_k"] == 8
 
 
 def test_register_adds_the_ask_tool() -> None:
